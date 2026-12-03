@@ -1,6 +1,6 @@
 # Verificación P0 y P1
 
-Fecha: 2 de diciembre de 2026. Commit del repositorio: `897ccb3ba3f174283b8084f33456912e46fdb83b`. No se hicieron commits ni push; `esp32-gps-core` se consultó solo en lectura.
+Fecha: 2 de diciembre de 2026. Commit verificado: `897ccb3ba3f174283b8084f33456912e46fdb83b`. El firmware original quedó sin cambios; `esp32-gps-core` se consultó solo en lectura.
 
 ## Pruebas en la Mac
 
