@@ -21,3 +21,5 @@ Consulta [resultados](TEST_REPORT.md) para el estado de las ejecuciones.
 
 - [x] Studio — Editor de bloques por formularios, importación/exportación JSON y simulación WASM.
 - [ ] Studio — Lienzo con conexiones visuales entre bloques y despliegue web.
+- [x] Studio — Consola serie local y lectura de entradas físicas mediante la Raspberry.
+- [ ] Studio — Verificar las consignas GPIO/PWM del nuevo comando STATUS en banco.

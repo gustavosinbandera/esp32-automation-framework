@@ -1,4 +1,5 @@
 import createSimulator from './simulator.mjs';
+import './board.mjs';
 
 const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();

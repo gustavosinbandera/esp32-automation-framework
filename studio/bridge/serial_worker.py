@@ -1,0 +1,141 @@
+"""Runs on the Raspberry Pi, on the standard input/output of the SSH bridge."""
+import json
+import queue
+import re
+import sys
+import threading
+import time
+
+import serial
+
+commands = queue.Queue(maxsize=4)
+
+
+def event(**values):
+    print(json.dumps(values, ensure_ascii=False), flush=True)
+
+
+def receive_commands():
+    for line in sys.stdin:
+        commands.put(line.strip())
+    commands.put(None)
+
+
+def transact(port, command, timeout=2):
+    port.write(command.encode("ascii") + b"\n")
+    port.flush()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        line = port.readline().decode("utf-8", errors="replace").strip()
+        if line:
+            event(log=line)
+        if line.startswith("PROGRAM "):
+            return line
+    raise RuntimeError(f"El ESP32 no respondió a {command}.")
+
+
+def parse_status(line):
+    match = re.fullmatch(r"PROGRAM OK status (running|disarmed) 0x([0-9a-fA-F]{2}) ([0-9,]+)", line)
+    if not match:
+        return None
+    duty = [int(number) for number in match[3].split(",")]
+    if len(duty) != 8 or any(value > 100 for value in duty):
+        return None
+    return {"inputs": int(match[2], 16), "outputs": duty, "device_running": match[1] == "running"}
+
+
+def monitor(port):
+    threading.Thread(target=receive_commands, daemon=True).start()
+    lines = transact(port, "STATUS")
+    status = parse_status(lines)
+    modern = status is not None
+    if status is None:
+        if lines != "PROGRAM ERR unknown_command":
+            raise RuntimeError(lines)
+        lines = transact(port, "INPUTS")
+        match = re.fullmatch(r"PROGRAM OK inputs 0x([0-9a-fA-F]{2})", lines)
+        if not match:
+            raise RuntimeError("Este firmware no admite lectura serie de las entradas.")
+        status = {"inputs": int(match[1], 16), "outputs": None}
+    if status.get("device_running"):
+        raise RuntimeError("La placa ya está ejecutando un programa. Espera a que se detenga y reconecta.")
+    event(state="idle", **status,
+          detail="Conectado." if modern else "El firmware instalado reporta entradas. Las consignas de salida requieren STATUS.")
+
+    deadline = 0
+    waiting = False
+    running = False
+    last_status = status
+    try:
+        while True:
+            try:
+                command = commands.get(timeout=0.35)
+            except queue.Empty:
+                command = ""
+            if command is None or command == "disconnect":
+                return
+            if command == "stop":
+                waiting = False
+                response = transact(port, "STOP")
+                running = False
+                event(state="idle" if response == "PROGRAM OK stopped" else "error",
+                      detail=response, outputs=[0] * 8 if response == "PROGRAM OK stopped" and modern else None)
+                continue
+            if command == "wait" and not running and not waiting:
+                waiting = True
+                deadline = time.monotonic() + 300
+                event(state="waiting", detail="Esperando IN 1, hasta 5 minutos.")
+            if running:
+                if modern:
+                    # STATUS may first receive the asynchronous expiry log while draining UART.
+                    observed = parse_status(transact(port, "STATUS"))
+                    if observed and observed != last_status:
+                        event(**observed)
+                        last_status = observed
+                if time.monotonic() >= deadline:
+                    response = transact(port, "STOP")
+                    running = False
+                    event(state="idle" if response == "PROGRAM OK stopped" else "error",
+                          detail=response, outputs=[0] * 8 if response == "PROGRAM OK stopped" and modern else None)
+                continue
+            if waiting and time.monotonic() >= deadline:
+                waiting = False
+                event(state="idle", detail="Terminó la espera sin ejecutar la placa.")
+            response = transact(port, "STATUS" if modern else "INPUTS")
+            if modern:
+                status = parse_status(response)
+            else:
+                match = re.fullmatch(r"PROGRAM OK inputs 0x([0-9a-fA-F]{2})", response)
+                status = {"inputs": int(match[1], 16), "outputs": None} if match else None
+            if status is None:
+                raise RuntimeError(response)
+            if status != last_status:
+                event(**status)
+                last_status = status
+            if waiting and status["inputs"] & 1:
+                waiting = False
+                # Mark it before sending so cleanup attempts STOP even after a lost reply.
+                running = True
+                response = transact(port, "RUN")
+                match = re.fullmatch(r"PROGRAM OK running ([0-9]+)", response)
+                if not match:
+                    raise RuntimeError(response)
+                deadline = time.monotonic() + int(match[1]) / 1000
+                event(state="running", detail=f"Ejecución de banco: {match[1]} ms. Mantén IN 1 activa.")
+    finally:
+        if running:
+            transact(port, "STOP")
+
+
+if __name__ == "__main__":
+    try:
+        device = serial.Serial(port=None, baudrate=115200, timeout=0.15, write_timeout=2, exclusive=True)
+        device.port = "/dev/ttyUSB0"
+        device.dtr = False
+        device.rts = False
+        with device:
+            time.sleep(0.75)
+            device.reset_input_buffer()
+            monitor(device)
+    except (OSError, RuntimeError, serial.SerialException) as error:
+        event(state="error", detail=str(error), inputs=None, outputs=None)

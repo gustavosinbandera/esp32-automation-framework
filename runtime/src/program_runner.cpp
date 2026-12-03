@@ -20,6 +20,7 @@ RunStatus ProgramRunner::start(std::uint64_t now_ms) {
     started_ms_ = now_ms;
     last_ms_ = now_ms;
     applied_ = {};
+    last_inputs_ = 0;
     running_ = true;
     return RunStatus::running;
 }
@@ -31,8 +32,10 @@ RunStatus ProgramRunner::tick(std::uint64_t now_ms) {
     last_ms_ = now_ms;
 
     Sample sample{now_ms, {}, 0};
+    last_inputs_ = 0;
     for (std::size_t i = 0; i < channels; ++i) {
         if (io_.input(i + 1, sample.inputs[i]) != Status::ok) return finish(RunStatus::fault);
+        if (sample.inputs[i]) last_inputs_ |= static_cast<std::uint8_t>(1U << i);
     }
     if (io_.analog(sample.adc_raw) != Status::ok) return finish(RunStatus::fault);
 
@@ -53,6 +56,22 @@ RunStatus ProgramRunner::tick(std::uint64_t now_ms) {
     return RunStatus::running;
 }
 
+bool ProgramRunner::inspect_inputs(std::uint8_t& mask) {
+    if (running_) {
+        mask = last_inputs_;
+        return true;
+    }
+    if (io_.state() != State::disarmed) return false;
+    std::uint8_t result = 0;
+    for (std::size_t i = 0; i < channels; ++i) {
+        bool active = false;
+        if (io_.input(i + 1, active) != Status::ok) return false;
+        if (active) result |= static_cast<std::uint8_t>(1U << i);
+    }
+    mask = result;
+    return true;
+}
+
 RunStatus ProgramRunner::stop() {
     return finish(RunStatus::stopped);
 }
@@ -64,6 +83,7 @@ RunStatus ProgramRunner::finish(RunStatus reason) {
     faulted_ = faulted_ || reason == RunStatus::fault || io_.state() == State::fault ||
                result != Status::ok;
     if (result != Status::ok) return RunStatus::safe_error;
+    applied_ = {};
     return faulted_ ? RunStatus::fault : reason;
 }
 

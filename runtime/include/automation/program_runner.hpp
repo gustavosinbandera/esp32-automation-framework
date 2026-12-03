@@ -21,6 +21,8 @@ public:
     RunStatus tick(std::uint64_t now_ms);
     RunStatus stop();
     bool running() const { return running_; }
+    bool inspect_inputs(std::uint8_t& mask);
+    const Outputs& applied() const { return applied_; }
 
 private:
     RunStatus finish(RunStatus reason);
@@ -31,6 +33,7 @@ private:
     Program program_{};
     Engine engine_{};
     Outputs applied_{};
+    std::uint8_t last_inputs_ = 0;
     std::uint64_t started_ms_ = 0;
     std::uint64_t last_ms_ = 0;
     bool staged_ = false;

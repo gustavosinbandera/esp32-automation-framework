@@ -46,6 +46,27 @@
       <h3>Salidas</h3>
       <div id="outputs" class="channels"></div>
     </section>
+    <section class="hardware" aria-labelledby="hardware-title">
+      <div class="heading">
+        <div><h2 id="hardware-title">Placa real</h2><p id="board-status" role="status">Placa desconectada.</p></div>
+        <div class="transport hardware-tools">
+          <button id="board-connect" type="button">Conectar</button>
+          <button id="board-disconnect" type="button" disabled>Desconectar</button>
+          <button id="board-stop" type="button" disabled>STOP</button>
+        </div>
+      </div>
+      <div class="hardware-control">
+        <p>Ejecuta el programa ya guardado en el ESP32 cuando se active la entrada física IN 1.</p>
+        <label class="confirmation"><input id="bench-confirm" type="checkbox"> La placa está en el banco y las cargas son seguras.</label>
+        <button id="board-wait" type="button" disabled>Esperar IN 1</button>
+      </div>
+      <div class="gpio-grid">
+        <div><h3>Entradas · nivel leído</h3><div id="real-inputs" class="channels"></div></div>
+        <div><h3>Salidas · valor ordenado</h3><div id="real-outputs" class="channels"></div></div>
+      </div>
+      <h3>Consola serie USB</h3>
+      <pre id="serial-console" tabindex="0" aria-label="Consola serie">La consola mostrará los mensajes de la Raspberry y del ESP32 al conectar.</pre>
+    </section>
   </main>
 </body>
 </html>

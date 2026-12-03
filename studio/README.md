@@ -14,3 +14,11 @@ Abre `http://127.0.0.1:8765/`. El ejemplo inicial activa OUT 2 al mantener IN 1 
 El navegador ejecuta los archivos estáticos de `studio/dist`. Emscripten se utiliza al compilar el sitio. El sitio no accede al hardware ni requiere un servicio de backend. El perfil seleccionado se valida en WebAssembly. Los modos PWM de la simulación se derivan del JSON y deben coincidir con la configuración del firmware cuando se aprovisione una placa.
 
 Para verificar el puente WebAssembly con Node, ejecuta `node studio/smoke.mjs` después de compilar.
+
+## Placa real y consola USB
+
+En la Mac de banco, abre `http://127.0.0.1:8766/` mientras corre `python3 studio/bridge/serve.py`. Este puente local usa la Raspberry `gustavo-rpi` por Tailscale y su puerto `/dev/ttyUSB0`. Conserva la verificación de identidad SSH y la sesión serie es exclusiva mientras la app está conectada.
+
+En **Placa real**, pulsa **Conectar**. La consola muestra respuestas serie e indica el nivel leído en cada GPIO de entrada. La columna de salida muestra las consignas cuando el firmware admite el comando `STATUS`. La versión de diagnóstico anterior admite `INPUTS` y deja esas salidas sin lectura. La consigna reportada por software no es una medición eléctrica.
+
+Para la prueba supervisada, confirma las cargas seguras y pulsa **Esperar IN 1**. El puente espera hasta cinco minutos y envía `RUN` cuando detecta la entrada física activa. El firmware conserva su límite propio de ejecución. **STOP** cancela la espera o detiene la sesión de banco. Este panel controla el programa previamente guardado en el ESP32.

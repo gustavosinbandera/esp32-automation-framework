@@ -83,3 +83,9 @@ El controlador compiló para host, WASM y ambas configuraciones ESP32 con ESP-ID
 Se compiló el sitio estático con Emscripten 7.0.1. La comprobación con Node ejecutó el módulo WASM generado y verificó el retardo de 500 ms, la salida PWM del 35 %, la validación sin reemplazar el programa activo y el rechazo de un ciclo.
 
 En el navegador de la Mac se verificó el ejemplo digital. OUT 2 se activó al avanzar 500 ms con IN 1 activa y se apagó al liberar la entrada. Al quitar un bloque requerido, el simulador mostró el error en `nodes[0].source` y conservó el programa cargado. También se exportó el ejemplo en JSON y se importó de vuelta en el editor. No se conectó hardware.
+
+## Studio — consola de placa real
+
+Se compiló Studio con Emscripten y pasó la comprobación de WebAssembly en Node. Se compiló el firmware de provisión con los comandos serie `INPUTS` y `STATUS`. El firmware con `STATUS` no se instaló en esta sesión.
+
+Desde el navegador local se conectó el puente a la Raspberry por Tailscale. La placa ya instalada respondió `PROGRAM OK inputs 0x00`. La consola mostró las ocho entradas inactivas y dejó las consignas de salida sin dato, porque esa versión solo admite `INPUTS`. No se envió RUN ni se accionaron las salidas.

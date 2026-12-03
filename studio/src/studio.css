@@ -43,3 +43,15 @@ button.primary{background:var(--accent);color:#1c1533;border-color:transparent;f
 .adc input{grid-column:1/-1;accent-color:var(--accent);padding:0}
 @media(max-width:58rem){main{grid-template-columns:1fr}.workspace,.simulator{width:100%}}
 @media(max-width:25rem){.channels{grid-template-columns:repeat(2,minmax(0,1fr))}.heading{flex-wrap:wrap}}
+.hardware{grid-column:1/-1}
+.hardware-tools{margin:0;justify-content:flex-end}
+.hardware-control{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;margin:1rem 0}
+.hardware-control p{flex-basis:100%}
+.confirmation{display:flex;align-items:center;gap:.45rem}
+.confirmation input[type=checkbox]{width:1.05rem;height:1.05rem;min-height:0;accent-color:var(--accent)}
+.gpio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.physical-channel{display:grid;justify-content:start;gap:.1rem}
+.physical-channel small{color:var(--muted)}
+.physical-channel strong{font-size:.85rem}
+#serial-console{height:11rem;overflow:auto;padding:.85rem;background:#0d1220;border:1px solid var(--edge);border-radius:.55rem;color:var(--active);white-space:pre-wrap;font: .8rem/1.55 ui-monospace,monospace}
+@media(max-width:58rem){.gpio-grid{grid-template-columns:1fr}.hardware .heading{flex-wrap:wrap}}

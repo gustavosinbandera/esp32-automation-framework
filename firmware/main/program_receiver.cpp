@@ -69,7 +69,20 @@ void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, 
         std::string_view line(line_.get(), size_);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         if (line.empty()) return;
-        if (line == "STOP") {
+        if (line == "STATUS" || line == "INPUTS") {
+            std::uint8_t mask = 0;
+            if (!runner.inspect_inputs(mask)) {
+                std::puts("PROGRAM ERR inputs_unavailable");
+            } else if (line == "INPUTS") {
+                std::printf("PROGRAM OK inputs 0x%02x\n", static_cast<unsigned>(mask));
+            } else {
+                const auto& duty = runner.applied().duty;
+                std::printf("PROGRAM OK status %s 0x%02x %u,%u,%u,%u,%u,%u,%u,%u\n",
+                            runner.running() ? "running" : "disarmed",
+                            static_cast<unsigned>(mask), duty[0], duty[1], duty[2], duty[3],
+                            duty[4], duty[5], duty[6], duty[7]);
+            }
+        } else if (line == "STOP") {
             const auto status = runner.stop();
             std::puts(status == RunStatus::stopped ? "PROGRAM OK stopped" : "PROGRAM ERR stop_failed");
         } else if (line == "RUN") {
