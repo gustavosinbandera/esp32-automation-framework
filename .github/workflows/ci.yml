@@ -12,7 +12,7 @@ jobs:
     env:
       CXX: clang++
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
       - run: cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Debug -DAUTOMATION_SANITIZERS=ON
@@ -22,10 +22,8 @@ jobs:
   wasm:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      NODE_OPTIONS: --no-experimental-fetch
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
       - run: sudo apt-get update
@@ -38,7 +36,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
       - name: Compile GPIO and PWM configurations
