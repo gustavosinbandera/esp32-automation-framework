@@ -45,7 +45,7 @@ El programa en memoria se valida y copia al cargarlo. La versión 1 admite hasta
 | `all`, `any` | Dos índices de nodos. |
 | `on_delay` | Índice de un nodo y duración en milisegundos. Empieza al observar verdadero y se reinicia al observar falso. |
 
-Cada ciclo evalúa el valor observado en su muestra. Un reloj que retrocede o una cuenta ADC fuera de rango deja todas las consignas en cero y requiere una nueva carga. Un intento de carga inválido también invalida el programa anterior. La representación en memoria queda separada del formato de intercambio y de la persistencia de P3.
+Cada ciclo evalúa el valor observado en su muestra. Un reloj que retrocede o una cuenta ADC fuera de rango deja todas las consignas en cero y requiere una nueva carga. Un intento de carga inválido también invalida el programa anterior. El [formato JSON v1](PROGRAM_FORMAT.md) se valida y convierte en esa representación antes de cargarla. El motor sigue separado del transporte y la persistencia.
 
 ## Procedencia auditada
 

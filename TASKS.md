@@ -12,3 +12,6 @@
 - [ ] P2 — Medir el ciclo y validar la integración física cuando se retome el banco.
 
 Consulta [resultados](TEST_REPORT.md) para el estado de las ejecuciones.
+
+- [x] P3 — Formato JSON v1 y carga validada con orden topológico, diagnóstico y pruebas host/WASM.
+- [ ] P3 — Recepción, persistencia y activación supervisada de programas en el dispositivo.

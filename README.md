@@ -2,6 +2,8 @@
 
 P0 y P1 implementan la base del firmware y la HAL de la tarjeta GPS IO v1. P2 incorpora un motor determinista que se ejercita en host y WebAssembly con la placa virtual. El perfil físico usa ocho entradas digitales, ocho salidas digitales o PWM y un ADC. El perfil virtual ejecuta el mismo gestor de E/S en host y WebAssembly.
 
+El [formato JSON v1](PROGRAM_FORMAT.md) documenta cómo cargar un programa en el motor y probarlo con la placa virtual.
+
 ## Verificar en host
 
 Con CMake, Ninja y Clang o GCC instalados:

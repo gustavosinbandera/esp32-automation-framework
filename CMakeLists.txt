@@ -5,7 +5,7 @@ add_library(automation_hal INTERFACE)
 target_include_directories(automation_hal INTERFACE runtime/include)
 target_compile_features(automation_hal INTERFACE cxx_std_17)
 
-add_library(automation_engine STATIC runtime/src/engine.cpp)
+add_library(automation_engine STATIC runtime/src/engine.cpp runtime/src/program_json.cpp)
 target_link_libraries(automation_engine PUBLIC automation_hal)
 set_target_properties(automation_engine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
 
@@ -28,7 +28,7 @@ if(BUILD_TESTING)
         # CTest runs locally under Node. Load the module from disk.
         target_link_options(hal_tests PRIVATE -sENVIRONMENT=node -sWASM_ASYNC_COMPILATION=0)
     endif()
-    foreach(suite profiles virtual rejections faults engine engine_validation)
+    foreach(suite profiles virtual rejections faults engine engine_validation program_json program_json_rejections)
         add_test(NAME hal.${suite} COMMAND hal_tests ${suite})
     endforeach()
 endif()

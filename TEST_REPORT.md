@@ -56,3 +56,9 @@ Verificación local del motor en macOS arm64. CTest ejecutó seis suites con App
 Las nuevas suites cubren carga válida, límite de 128 nodos, rechazo de referencias cíclicas o adelantadas, asignaciones de salida duplicadas y modos de salida incompatibles. También ejercitan el umbral ADC, el retardo con entradas simuladas, las consignas digital/PWM en la HAL virtual, el reloj regresivo y el apagado tras un fallo.
 
 En este avance se pospusieron las pruebas físicas. El ciclo del motor se verificó con tiempo simulado en host y WASM. El firmware ESP32 se compiló sin ejecutar el motor sobre las salidas físicas. Las observaciones previas de banco siguen en [verificacion-local.md](verificacion-local.md).
+
+## P3 — carga JSON v1
+
+En macOS arm64, CTest aprobó 8/8 suites con AppleClang y ASan/UBSan y 8/8 con Emscripten 7.0.1 y Node 24.19.0. La prueba del programa GPS sobre E/S virtual verificó la salida 2 inactiva a los 499 ms, activa a los 500 ms e inactiva al liberar la entrada. También se probó un grafo PWM con umbral ADC y se verificaron rechazos de placa incompatible, sintaxis o campos inválidos, IDs duplicados, referencias ausentes, ciclos y conflictos de salida. El destino se conservó al rechazar documentos.
+
+El cargador compiló con ESP-IDF v5.5.6 en las configuraciones digital y PWM. La prueba se limitó a compilación y simulación. No se grabó hardware ni se activaron salidas físicas.

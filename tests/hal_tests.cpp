@@ -1,8 +1,10 @@
 #include "automation/engine.hpp"
+#include "automation/program_json.hpp"
 #include "automation/virtual_hal.hpp"
 
 #include <cstdlib>
 #include <iostream>
+#include <string>
 #include <string_view>
 
 using namespace automation;
@@ -310,6 +312,135 @@ void engine_validation() {
     CHECK(runtime.step({}, outputs) == EngineStatus::ok && outputs.duty[0] == 100);
 }
 
+constexpr std::string_view json_example = R"JSON({
+  "schema_version": 1,
+  "board": { "id": "gps_io_v1", "profile_version": 1 },
+  "nodes": [
+    { "ms": 500, "source": "sensor", "id": "confirmacion", "op": "on_delay" },
+    { "id": "sensor", "op": "input", "channel": 1 }
+  ],
+  "outputs": [
+    { "channel": 2, "mode": "digital", "source": "confirmacion" }
+  ]
+})JSON";
+
+std::string replace_once(std::string_view original, std::string_view before, std::string_view after) {
+    std::string result(original);
+    const auto position = result.find(before);
+    CHECK(position != std::string::npos);
+    result.replace(position, before.size(), after);
+    return result;
+}
+
+void program_json() {
+    Program program;
+    CHECK(decode_program_json(json_example, gps_io_v1, digital_modes, program));
+    CHECK(program.nodes[0].op == Op::input && program.nodes[1].first == 0);
+
+    // The GPS program keeps its deployment profile and runs on virtual I/O.
+    VirtualHal hal;
+    IoManager io(hal);
+    Engine runtime;
+    CHECK(io.start(virtual_v1, digital_modes) == Status::ok);
+    CHECK(runtime.load(program, gps_io_v1, digital_modes) == EngineStatus::ok);
+    CHECK(io.state() == State::disarmed);
+    CHECK(io.arm() == Status::ok);
+    const auto cycle = [&](std::uint64_t now, bool active) {
+        Sample sample{now, {}, 0};
+        Outputs output;
+        CHECK(hal.inject_input(0, !active));
+        CHECK(io.input(1, sample.inputs[0]) == Status::ok);
+        CHECK(runtime.step(sample, output) == EngineStatus::ok);
+        CHECK(io.digital(2, output.duty[1] != 0) == Status::ok);
+    };
+    cycle(0, true);
+    CHECK(hal.levels()[1]); // Virtual output 2 is active-low.
+    cycle(499, true);
+    CHECK(hal.levels()[1]);
+    cycle(500, true);
+    CHECK(!hal.levels()[1]);
+    cycle(501, false);
+    CHECK(hal.levels()[1]);
+    CHECK(io.stop() == Status::ok);
+
+    auto modes = digital_modes;
+    modes[7] = Mode::pwm;
+    const auto pwm_graph = R"JSON({
+      "schema_version": 1, "board": {"id": "virtual_v1", "profile_version": 1},
+      "nodes": [
+        {"id":"either","op":"any","left":"both","right":"nothing"},
+        {"id":"nothing","op":"literal","value":false},
+        {"id":"high","op":"adc_at_least","threshold_raw":2000},
+        {"id":"enable","op":"invert","source":"nothing"},
+        {"id":"both","op":"all","left":"high","right":"enable"}
+      ],
+      "outputs":[{"channel":8,"mode":"pwm","source":"either","duty_pct":35}]
+    })JSON";
+    CHECK(decode_program_json(pwm_graph, virtual_v1, modes, program));
+    CHECK(runtime.load(program, virtual_v1, modes) == EngineStatus::ok);
+    Outputs output;
+    CHECK(runtime.step({0, {}, 1999}, output) == EngineStatus::ok && output.duty[7] == 0);
+    CHECK(runtime.step({1, {}, 2000}, output) == EngineStatus::ok && output.duty[7] == 35);
+
+    const auto escaped = replace_once(json_example, "sensor", R"(sen\u0053or)");
+    const auto matching = replace_once(escaped, R"("sensor")", R"("senSor")");
+    CHECK(decode_program_json(matching, gps_io_v1, digital_modes, program));
+}
+
+void program_json_rejections() {
+    Program destination;
+    destination.node_count = 17;
+    const auto check = [&](std::string_view json, JsonCode expected, JsonSection section,
+                           std::string_view field = {}) {
+        const auto result = decode_program_json(json, gps_io_v1, digital_modes, destination);
+        if (result.code != expected || result.section != section || result.field != field) {
+            std::cerr << "Expected code " << static_cast<int>(expected)
+                      << ", got " << static_cast<int>(result.code)
+                      << ", field " << result.field << ", at byte " << result.offset << '\n';
+            CHECK(false);
+        }
+        CHECK(destination.node_count == 17);
+    };
+    const auto change = [&](std::string_view before, std::string_view after, JsonCode expected,
+                            JsonSection section, std::string_view field = {}) {
+        check(replace_once(json_example, before, after), expected, section, field);
+    };
+    check("", JsonCode::syntax, JsonSection::root);
+    check(std::string(max_program_json_bytes + 1, ' '), JsonCode::too_large, JsonSection::root);
+    check(std::string(json_example) + "{}", JsonCode::syntax, JsonSection::root);
+    change(R"("schema_version": 1)", R"("schema_version": 2)",
+           JsonCode::unsupported_version, JsonSection::root, "schema_version");
+    change("gps_io_v1", "virtual_v1", JsonCode::incompatible_board, JsonSection::board, "id");
+    change(R"("profile_version": 1)", R"("profile_version": 2)",
+           JsonCode::incompatible_board, JsonSection::board, "profile_version");
+    for (auto invalid_ms : {"5e2", "4294967296", "0500", "-1", "500.0"}) {
+        change(R"("ms": 500)", std::string(R"("ms": )") + invalid_ms,
+               JsonCode::invalid_value, JsonSection::nodes, "ms");
+    }
+    change(R"("ms": 500,)", "", JsonCode::missing_field, JsonSection::nodes, "ms");
+    change(R"("ms": 500)", R"("ms": 500, "channel": 1)",
+           JsonCode::unknown_field, JsonSection::nodes, "channel");
+    change(R"("ms": 500)", R"("ms": 500, "ms": 501)",
+           JsonCode::duplicate_field, JsonSection::nodes, "ms");
+    change(R"("source": "sensor")", R"("source": "missing")",
+           JsonCode::missing_reference, JsonSection::nodes, "source");
+    change(R"("source": "sensor")", R"("source": "confirmacion")",
+           JsonCode::cycle, JsonSection::nodes);
+    change(R"("id": "sensor")", R"("id": "confirmacion")",
+           JsonCode::duplicate_id, JsonSection::nodes, "id");
+    change(R"("mode": "digital")", R"("mode": "pwm")",
+           JsonCode::missing_field, JsonSection::outputs, "duty_pct");
+    change(R"("mode": "digital")", R"("mode": "pwm", "duty_pct": 35)",
+           JsonCode::incompatible_mode, JsonSection::outputs, "mode");
+    change(R"("channel": 2)", R"("channel": 2, "duty_pct": 35)",
+           JsonCode::unknown_field, JsonSection::outputs, "duty_pct");
+    change(R"("channel": 2)", R"("channel": 9)",
+           JsonCode::invalid_value, JsonSection::outputs, "channel");
+    change(R"("source": "confirmacion" })",
+           R"("source": "confirmacion" }, {"channel":2,"mode":"digital","source":"sensor"})",
+           JsonCode::duplicate_output, JsonSection::outputs, "channel");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -321,5 +452,7 @@ int main(int argc, char** argv) {
     else if (suite == "faults") faults();
     else if (suite == "engine") engine();
     else if (suite == "engine_validation") engine_validation();
+    else if (suite == "program_json") program_json();
+    else if (suite == "program_json_rejections") program_json_rejections();
     else CHECK(false);
 }
