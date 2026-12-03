@@ -1,0 +1,50 @@
+# Reporte de verificación P0 y P1
+
+Fecha de verificación: 2 de diciembre de 2026. Firmware y HAL introducidos en [6366159](https://github.com/gustavosinbandera/esp32-automation-framework/commit/636615915c3ce9b3b3f93628dca142b99425058e).
+
+## Ejecuciones locales
+
+| Comprobación | Resultado |
+| --- | --- |
+| Mapa de placa contra el esquema EAGLE del origen | 1/1. Entradas, salidas y ADC coinciden con el esquema en `ed4abc072827c63ae1607a18f34ca7e372c90421`. |
+| Host macOS arm64, AppleClang 21, CMake 4.4.5, ASan y UBSan | 4/4 suites. |
+| Host macOS arm64, Release | 4/4 suites. |
+| ESP-IDF v5.5.6, ESP32, salidas digitales (`0x00`) | Build correcto, 163184 bytes. |
+| ESP-IDF v5.5.6, ESP32, ocho salidas PWM (`0xFF`) | Build correcto, 163200 bytes. |
+| Banco físico | Pendiente. En esta entrega no se conectó ni flasheó la placa. |
+
+Las suites cubren perfiles, colisiones de recursos, polaridad, entradas simuladas, ADC, límites de canal y duty, armado, parada y fallos parciales. La auditoría de procedencia está en [ARCHITECTURE.md](ARCHITECTURE.md). La copia de trabajo del origen terminó limpia.
+
+## Reproducción
+
+Usar los comandos de [README.md](README.md). Para repetir el cotejo del pinout, ejecutar el siguiente comando desde un clon separado del origen fijado al commit anterior.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p test_board_core.py -k pinout
+```
+
+SDK local `880a203ae603d08a94d06aa01e0d6761958e5e9e`. Huellas SHA-256 de los binarios de esta compilación local:
+
+| Binario | SHA-256 |
+| --- | --- |
+| Digital | `c3b3265e7ae0df9ff0b9806bede7d932e12344c0a6fe94247229108492d31b4b` |
+| PWM | `0392b2a37da2befc88a62620595553c0b64a6bc3bcb815c431e9ef63648e5270` |
+
+## GitHub Actions
+
+[Ejecución 46999700876](https://github.com/gustavosinbandera/esp32-automation-framework/actions/runs/46999700876), commit `eb1f7f1d5bba4705532787627402ab8bb1d8d4de`. Los tres trabajos terminaron correctamente.
+
+| Trabajo | Evidencia |
+| --- | --- |
+| Host Linux con Clang, ASan y UBSan | 4/4 suites. |
+| WASM con Emscripten 3.1.6 y Node | 4/4 suites. |
+| ESP32 con ESP-IDF v5.5.6 | 2/2 compilaciones, GPIO digital y ocho canales PWM. |
+
+Huellas de los binarios de CI en Linux:
+
+| Binario | SHA-256 |
+| --- | --- |
+| Digital | `a1cf77550d6bc42fc2f3456f80c4ba0cbe630289418d9852da0e9625676f678f` |
+| PWM | `2d0e5557d8efe557bfb5f574e2eeb417e5723f89e49ee415c708c5a8b43ec8fa` |
+
+La primera corrida sobre la implementación falló en el trabajo WASM porque Node 24 rechazó `--no-experimental-fetch`. Se quitó esa opción del entorno y se ajustó la carga del módulo de pruebas para que Node lea el archivo local. La corrida correcta posterior incluye el ajuste.
