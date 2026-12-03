@@ -5,6 +5,7 @@
 #include <new>
 
 #include "driver/uart.h"
+#include "esp_timer.h"
 
 namespace automation {
 namespace {
@@ -33,17 +34,23 @@ esp_err_t ProgramReceiver::begin() {
     return status;
 }
 
-void ProgramReceiver::poll(const ProgramStore& store, const Profile& profile, const Modes& modes) {
+void ProgramReceiver::poll(const ProgramStore& store, const Profile& profile, const Modes& modes, ProgramRunner& runner) {
     if (!line_) return;
     std::array<char, 128> chunk;
     // At most 2048 bytes per poll. Use a small scratch buffer while validation runs.
-    for (unsigned batch = 0; batch < 16; ++batch) {
+    for (unsigned batch = 0; batch < (runner.running() ? 1U : 16U); ++batch) {
         const int received = uart_read_bytes(console, chunk.data(), chunk.size(), 0);
         if (received <= 0) return;
         for (int i = 0; i < received; ++i) {
             const char byte = chunk[static_cast<std::size_t>(i)];
             if (byte == '\n' || byte == '\x18') {
-                if (byte == '\n') accept(store, profile, modes);
+                if (byte == '\n') accept(store, profile, modes, runner);
+                else if (runner.running()) {
+                    const auto stopped = runner.stop();
+                    std::puts(stopped == RunStatus::stopped ? "PROGRAM OK stopped" :
+                                                              "PROGRAM ERR stop_failed");
+                    std::fflush(stdout);
+                }
                 size_ = 0;
                 overflow_ = false;
             } else if (size_ < maximum_line) {
@@ -55,14 +62,27 @@ void ProgramReceiver::poll(const ProgramStore& store, const Profile& profile, co
     }
 }
 
-void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, const Modes& modes) {
+void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, const Modes& modes, ProgramRunner& runner) {
     if (overflow_) {
         std::puts("PROGRAM ERR line_too_long");
     } else {
         std::string_view line(line_.get(), size_);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         if (line.empty()) return;
-        if (line.substr(0, prefix.size()) != prefix) {
+        if (line == "STOP") {
+            const auto status = runner.stop();
+            std::puts(status == RunStatus::stopped ? "PROGRAM OK stopped" : "PROGRAM ERR stop_failed");
+        } else if (line == "RUN") {
+            const auto status = runner.start(static_cast<std::uint64_t>(esp_timer_get_time() / 1000));
+            switch (status) {
+                case RunStatus::running: std::puts("PROGRAM OK running 2000"); break;
+                case RunStatus::busy: std::puts("PROGRAM ERR busy"); break;
+                case RunStatus::no_program: std::puts("PROGRAM ERR no_program"); break;
+                default: std::puts("PROGRAM ERR arm_failed"); break;
+            }
+        } else if (runner.running()) {
+            std::puts("PROGRAM ERR busy");
+        } else if (line.substr(0, prefix.size()) != prefix) {
             std::puts("PROGRAM ERR unknown_command");
         } else {
             const auto result = store.save(line.substr(prefix.size()), profile, modes);
@@ -76,6 +96,7 @@ void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, 
                             error.field.empty() ? "-" : error.field.data(),
                             static_cast<unsigned>(error.offset));
             } else {
+                runner.clear_stage();
                 std::puts("PROGRAM OK stored");
             }
         }

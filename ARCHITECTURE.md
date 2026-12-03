@@ -32,7 +32,7 @@ La aplicación inicial solo toma muestras cada 100 ms en la tarea principal de F
 
 ## Motor P2
 
-`runtime/src/engine.cpp` evalúa programas en C++17 estándar sin asignaciones dinámicas durante el ciclo. Cada paso recibe una instantánea de entradas lógicas, una cuenta ADC cruda válida y un tiempo monotónico en milisegundos. Devuelve ocho consignas lógicas de duty. El propietario de E/S toma la muestra, invoca el motor y aplica las consignas mediante `IoManager` en la simulación. Ante un error debe detener las salidas. El firmware de arranque sigue desarmado y sin un programa de usuario conectado a sus salidas.
+`runtime/src/engine.cpp` evalúa programas en C++17 estándar sin asignaciones dinámicas durante el ciclo. Cada paso recibe una instantánea de entradas lógicas, una cuenta ADC cruda válida y un tiempo monotónico en milisegundos. Devuelve ocho consignas lógicas de duty. El propietario de E/S toma la muestra, invoca el motor y aplica las consignas mediante `IoManager` en la simulación. Ante un error debe detener las salidas. El firmware arranca desarmado. La variante de banco permite aplicar consignas durante una ventana supervisada después de recibir un comando explícito.
 
 El programa en memoria se valida y copia al cargarlo. La versión 1 admite hasta 128 nodos, ordenados de modo que cada referencia apunte a un índice anterior, y una asignación por salida. Así, cada nodo se evalúa una vez y se excluyen ciclos. Una salida sin asignación recibe duty 0. Las salidas digitales aceptan una asignación de 100 % y las PWM, un duty constante de 0 a 100 % cuando el nodo asociado está activo.
 
@@ -51,7 +51,7 @@ Cada ciclo evalúa el valor observado en su muestra. Un reloj que retrocede o un
 
 `ProgramStore` valida el JSON contra el perfil y los modos antes de escribir un blob en NVS. Usa una partición dedicada de 64 KiB y deja a NVS la consistencia de la escritura. El arranque vuelve a validar el blob antes de preparar el programa en memoria. El almacenamiento puede fallar sin impedir que la aplicación arranque desarmada.
 
-La recepción serial es opcional y solo guarda programas. En esta fase, el bucle principal de servicio puede recibir y guardar una propuesta mientras las salidas permanecen desarmadas. Cuando se incorpore la ejecución física, la recepción y las escrituras a flash deberán quedar fuera de la tarea del motor.
+La recepción serial es opcional. El bucle principal es el único propietario de `IoManager` y llama a `ProgramRunner` con un período nominal de 10 ms. Durante la ventana supervisada toma una muestra, evalúa el motor y reduce consignas antes de aplicar aumentos. Fuera de esa ventana conserva el muestreo pasivo. El guardado en flash se rechaza mientras el programa está en ejecución. La aplicación no ejecuta programas por el mero hecho de encontrarlos guardados.
 
 ## Procedencia auditada
 

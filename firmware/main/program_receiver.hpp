@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "automation/program_runner.hpp"
 #include "program_store.hpp"
 
 namespace automation {
@@ -10,10 +11,10 @@ namespace automation {
 class ProgramReceiver final {
 public:
     esp_err_t begin();
-    void poll(const ProgramStore& store, const Profile& profile, const Modes& modes);
+    void poll(const ProgramStore& store, const Profile& profile, const Modes& modes, ProgramRunner& runner);
 
 private:
-    void accept(const ProgramStore& store, const Profile& profile, const Modes& modes);
+    void accept(const ProgramStore& store, const Profile& profile, const Modes& modes, ProgramRunner& runner);
 
     std::unique_ptr<char[]> line_;
     std::size_t size_ = 0;

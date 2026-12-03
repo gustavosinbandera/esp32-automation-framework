@@ -5,7 +5,7 @@ add_library(automation_hal INTERFACE)
 target_include_directories(automation_hal INTERFACE runtime/include)
 target_compile_features(automation_hal INTERFACE cxx_std_17)
 
-add_library(automation_engine STATIC runtime/src/engine.cpp runtime/src/program_json.cpp)
+add_library(automation_engine STATIC runtime/src/engine.cpp runtime/src/program_json.cpp runtime/src/program_runner.cpp)
 target_link_libraries(automation_engine PUBLIC automation_hal)
 set_target_properties(automation_engine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
 

@@ -73,3 +73,7 @@ Compilación local con ESP-IDF v5.5.6 y configuraciones nuevas. Compilaron la va
 | PWM, provisión habilitada | `54949ef1dc199f2b142104ec822ac20fb5ad3b218448ee85ff11129b3520f60d` |
 
 Las pruebas de funcionamiento por UART, persistencia tras reinicio y recuperación tras un corte quedan pendientes. En este avance solo se compiló el firmware y se inspeccionaron sus archivos generados.
+
+## P3 — ejecución supervisada
+
+El controlador compiló para host, WASM y ambas configuraciones ESP32 con ESP-IDF v5.5.6: digital sin provisión y PWM con provisión. En esta iteración no se ejecutaron suites ni se conectó hardware. Quedan para el banco la secuencia de guardar, reiniciar y ejecutar, la latencia medida de STOP y del vencimiento, y el apagado tras desconexión o fallo.

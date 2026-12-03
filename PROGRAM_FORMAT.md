@@ -35,7 +35,7 @@ El documento admite hasta 16 KiB, 128 nodos y ocho salidas. Los IDs distinguen m
 2. Si la validación termina correctamente, llama a `Engine::load(candidate, profile, modes)` con el mismo perfil y modos. La selección de programa y el armado de E/S son decisiones separadas del propietario.
 3. Para simular un programa GPS, valida contra `gps_io_v1` y usa la HAL virtual para suministrar las entradas lógicas y aplicar las consignas en memoria.
 
-El cargador reserva memoria temporal durante la validación. La liberación ocurre al devolver el resultado. Los pasos del motor no asignan memoria dinámica. El ESP32 puede recibir y guardar el documento si se habilita la provisión por UART0. Al arrancar revalida el programa guardado y lo prepara en memoria con las salidas desarmadas. La ejecución física y el editor quedan para las siguientes entregas.
+El cargador reserva memoria temporal durante la validación. La liberación ocurre al devolver el resultado. Los pasos del motor no asignan memoria dinámica. El ESP32 puede recibir y guardar el documento si se habilita la provisión por UART0. Al arrancar revalida el programa guardado y lo prepara en memoria con las salidas desarmadas. La variante de banco admite una ejecución supervisada y de duración limitada.
 
 ## Provisión y persistencia
 
@@ -48,4 +48,16 @@ La imagen habitual deja deshabilitada la recepción de programas. La variante de
 | `PROGRAM ERR storage …` | NVS reportó un problema de acceso o escritura. |
 | `PROGRAM ERR line_too_long`, `PROGRAM ERR unknown_command` | La trama excedió el límite o el comando era inválido. |
 
-El almacenamiento usa un blob en la partición NVS dedicada `programs`. Una propuesta rechazada por el validador no escribe en flash. Si la partición no existe, no se puede abrir o devuelve datos inválidos, el arranque informa el problema y sigue desarmado. El firmware no borra la partición para recuperarse. Guardar un documento prepara su recuperación en el siguiente arranque y no arma las salidas.
+El almacenamiento usa un blob en la partición NVS dedicada `programs`. Una propuesta rechazada por el validador no escribe en flash. Si la partición no existe, no se puede abrir o devuelve datos inválidos, el arranque informa el problema y sigue desarmado. El firmware no borra la partición para recuperarse. Un guardado exitoso invalida el programa que estaba preparado en memoria. Reinicia el ESP32 para preparar el documento recién guardado.
+
+## Ejecución supervisada
+
+Con la placa preparada para banco, envía un solo comando por vez a la variante de provisión:
+
+| Comando | Comportamiento |
+| --- | --- |
+| `RUN` + LF | Intenta armar E/S y abre una ventana de 2000 ms para el programa preparado al arrancar. Responde `PROGRAM OK running 2000`, `PROGRAM ERR no_program`, `PROGRAM ERR busy` o `PROGRAM ERR arm_failed`. |
+| `STOP` + LF | Detiene el programa y lleva las salidas a reposo. Responde `PROGRAM OK stopped` o `PROGRAM ERR stop_failed`. |
+| Byte `0x18` | Descarta la trama parcial y, si había una ejecución activa, solicita la misma parada. |
+
+El plazo no se renueva. El bucle comprueba el vencimiento usando el reloj monotónico del ESP32 y solicita la parada aunque se desconecte el puerto serie. Si falla una lectura, la ejecución o la escritura de una salida, se intenta apagar todo y el fallo queda enclavado hasta reiniciar. Los comandos `PUT` se rechazan durante una ejecución. El arranque y el guardado por sí solos mantienen las salidas desarmadas. La latencia de la parada queda por medir en banco.

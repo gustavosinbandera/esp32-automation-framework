@@ -1,0 +1,70 @@
+#include "automation/program_runner.hpp"
+
+namespace automation {
+
+bool ProgramRunner::stage(const Program& program) {
+    if (running_ || faulted_ || validate(program, profile_, modes_) != EngineStatus::ok)
+        return false;
+    program_ = program;
+    staged_ = true;
+    return true;
+}
+
+RunStatus ProgramRunner::start(std::uint64_t now_ms) {
+    if (running_) return RunStatus::busy;
+    if (faulted_ || io_.state() != State::disarmed) return RunStatus::fault;
+    if (!staged_) return RunStatus::no_program;
+    if (engine_.load(program_, profile_, modes_) != EngineStatus::ok || io_.arm() != Status::ok)
+        return finish(RunStatus::fault);
+
+    started_ms_ = now_ms;
+    last_ms_ = now_ms;
+    applied_ = {};
+    running_ = true;
+    return RunStatus::running;
+}
+
+RunStatus ProgramRunner::tick(std::uint64_t now_ms) {
+    if (!running_) return RunStatus::idle;
+    if (now_ms < last_ms_) return finish(RunStatus::fault);
+    if (now_ms - started_ms_ >= lease_ms) return finish(RunStatus::expired);
+    last_ms_ = now_ms;
+
+    Sample sample{now_ms, {}, 0};
+    for (std::size_t i = 0; i < channels; ++i) {
+        if (io_.input(i + 1, sample.inputs[i]) != Status::ok) return finish(RunStatus::fault);
+    }
+    if (io_.analog(sample.adc_raw) != Status::ok) return finish(RunStatus::fault);
+
+    Outputs requested;
+    if (engine_.step(sample, requested) != EngineStatus::ok) return finish(RunStatus::fault);
+    // Apply reductions before increases so a handover turns the old channel down first.
+    for (const bool reduce : {true, false}) {
+        for (std::size_t i = 0; i < channels; ++i) {
+            const auto duty = requested.duty[i];
+            const auto previous = applied_.duty[i];
+            if (duty == previous || (duty < previous) != reduce) continue;
+            const auto status = modes_[i] == Mode::pwm
+                ? io_.pwm(i + 1, duty) : io_.digital(i + 1, duty != 0);
+            if (status != Status::ok) return finish(RunStatus::fault);
+        }
+    }
+    applied_ = requested;
+    return RunStatus::running;
+}
+
+RunStatus ProgramRunner::stop() {
+    return finish(RunStatus::stopped);
+}
+
+RunStatus ProgramRunner::finish(RunStatus reason) {
+    running_ = false;
+    engine_.reset();
+    const auto result = io_.stop();
+    faulted_ = faulted_ || reason == RunStatus::fault || io_.state() == State::fault ||
+               result != Status::ok;
+    if (result != Status::ok) return RunStatus::safe_error;
+    return faulted_ ? RunStatus::fault : reason;
+}
+
+}  // namespace automation

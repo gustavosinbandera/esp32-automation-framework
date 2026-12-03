@@ -2,6 +2,7 @@
 #include "program_receiver.hpp"
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -32,15 +33,15 @@ extern "C" void app_main() {
 
     ESP_LOGI(tag, "%s ready, outputs disarmed", gps_io_v1.id);
     static ProgramStore store;
+    static ProgramRunner runner(io, gps_io_v1, modes);
     const auto storage = store.begin();
     if (storage == ESP_OK) {
         static Program program;
-        static Engine staged;
         const auto restored = store.load(gps_io_v1, modes, program);
         if (restored.storage == ESP_ERR_NVS_NOT_FOUND) {
             ESP_LOGI(tag, "No stored program");
         } else if (restored.storage == ESP_OK && restored.validation &&
-                   staged.load(program, gps_io_v1, modes) == EngineStatus::ok) {
+                   runner.stage(program)) {
             ESP_LOGI(tag, "Stored program staged, outputs disarmed");
         } else {
             ESP_LOGW(tag, "Stored program rejected (%s, JSON %u)",
@@ -59,26 +60,40 @@ extern "C" void app_main() {
     }
 #endif
 
+    constexpr TickType_t period = pdMS_TO_TICKS(10) > 0 ? pdMS_TO_TICKS(10) : 1;
     TickType_t tick = xTaskGetTickCount();
+    TickType_t last_sample = tick - pdMS_TO_TICKS(100);
     for (;;) {
+        const auto run = runner.tick(static_cast<std::uint64_t>(esp_timer_get_time() / 1000));
+        if (run == RunStatus::expired) {
+            ESP_LOGI(tag, "Program window expired, outputs disarmed");
+        } else if (run == RunStatus::fault || run == RunStatus::safe_error) {
+            ESP_LOGE(tag, "Control stopped (%d)", static_cast<int>(run));
+        }
 #if CONFIG_AUTOMATION_SERIAL_PROVISIONING
-        receiver.poll(store, gps_io_v1, modes);
+        receiver.poll(store, gps_io_v1, modes, runner);
 #endif
-        for (std::size_t channel = 1; channel <= channels; ++channel) {
-            bool active = false;
-            const auto status = io.input(channel, active);
-            if (status != Status::ok) {
-                ESP_LOGE(tag, "Input %u fault (%d)", static_cast<unsigned>(channel),
-                         static_cast<int>(status));
-                return;
+        const auto now = xTaskGetTickCount();
+        if (!runner.running() && io.state() == State::disarmed &&
+            now - last_sample >= pdMS_TO_TICKS(100)) {
+            last_sample = now;
+            for (std::size_t channel = 1; channel <= channels; ++channel) {
+                bool active = false;
+                const auto status = io.input(channel, active);
+                if (status != Status::ok) {
+                    ESP_LOGE(tag, "Input %u fault (%d)", static_cast<unsigned>(channel),
+                             static_cast<int>(status));
+                    break;
+                }
+            }
+            if (io.state() == State::disarmed) {
+                std::uint16_t raw = 0;
+                const auto status = io.analog(raw);
+                if (status != Status::ok) {
+                    ESP_LOGE(tag, "ADC fault (%d)", static_cast<int>(status));
+                }
             }
         }
-        std::uint16_t raw = 0;
-        const auto status = io.analog(raw);
-        if (status != Status::ok) {
-            ESP_LOGE(tag, "ADC fault (%d)", static_cast<int>(status));
-            return;
-        }
-        xTaskDelayUntil(&tick, pdMS_TO_TICKS(100));
+        if (xTaskDelayUntil(&tick, period) == pdFALSE) tick = xTaskGetTickCount();
     }
 }
