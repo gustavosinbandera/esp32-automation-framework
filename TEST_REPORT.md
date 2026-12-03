@@ -48,3 +48,11 @@ Huellas de los binarios de CI en Linux:
 | PWM | `2d0e5557d8efe557bfb5f574e2eeb417e5723f89e49ee415c708c5a8b43ec8fa` |
 
 La primera corrida sobre la implementación falló en el trabajo WASM porque Node 24 rechazó `--no-experimental-fetch`. Se quitó esa opción del entorno y se ajustó la carga del módulo de pruebas para que Node lea el archivo local. La corrida correcta posterior incluye el ajuste.
+
+## P2 — motor portable
+
+Verificación local del motor en macOS arm64. CTest ejecutó seis suites con AppleClang y sanitizadores ASan/UBSan, y las mismas seis con Emscripten 7.0.1 y Node 24.19.0. Ambas ejecuciones pasaron. El código del motor compiló también con ESP-IDF v5.5.6 en las dos configuraciones ESP32.
+
+Las nuevas suites cubren carga válida, límite de 128 nodos, rechazo de referencias cíclicas o adelantadas, asignaciones de salida duplicadas y modos de salida incompatibles. También ejercitan el umbral ADC, el retardo con entradas simuladas, las consignas digital/PWM en la HAL virtual, el reloj regresivo y el apagado tras un fallo.
+
+En este avance se pospusieron las pruebas físicas. El ciclo del motor se verificó con tiempo simulado en host y WASM. El firmware ESP32 se compiló sin ejecutar el motor sobre las salidas físicas. Las observaciones previas de banco siguen en [verificacion-local.md](verificacion-local.md).

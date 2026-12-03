@@ -7,6 +7,8 @@
 - [x] P1 — Perfiles con validación de recursos, HAL ESP32 y HAL virtual.
 - [x] P1 — Arranque desarmado, parada segura, enclavamiento y pruebas de fallos.
 - [ ] P1 — Validar niveles de arranque/reset, entradas, ADC, PWM y parada en banco.
-- [ ] P2 — Definir representación de programa y ciclo de ejecución portable.
+- [x] P2 — Representación en memoria, validación de programas y ciclo portable con temporizador.
+- [x] P2 — Vectores de prueba de programa y aplicación de consignas sobre la HAL virtual.
+- [ ] P2 — Medir el ciclo y validar la integración física cuando se retome el banco.
 
 Consulta [resultados](TEST_REPORT.md) para el estado de las ejecuciones.

@@ -30,9 +30,22 @@ Se rechazan colisiones de GPIO, pines de flash o consola, salidas en pines de so
 
 La aplicación inicial solo toma muestras cada 100 ms en la tarea principal de FreeRTOS. La API de armado se usa en las pruebas virtuales y queda disponible para un futuro propietario. GPIO2, GPIO5, GPIO12 y GPIO15 son pines de strapping. Durante reset y antes de la inicialización del firmware, sus niveles dependen del circuito de la tarjeta. La validación eléctrica corresponde al banco. En un fallo físico del driver o del circuito, los niveles requieren confirmación independiente.
 
-## Contrato para el futuro motor
+## Motor P2
 
-El motor recibirá muestras y tiempo monotónico como argumentos, y devolverá intenciones de salida a un propietario único. Compartirá el código entre ESP32, host y WASM. Las tareas, colas, relojes, red y almacenamiento se integrarán por adaptadores. La compilación WASM actual abarca la HAL portable y sus pruebas.
+`runtime/src/engine.cpp` evalúa programas en C++17 estándar sin asignaciones dinámicas durante el ciclo. Cada paso recibe una instantánea de entradas lógicas, una cuenta ADC cruda válida y un tiempo monotónico en milisegundos. Devuelve ocho consignas lógicas de duty. El propietario de E/S toma la muestra, invoca el motor y aplica las consignas mediante `IoManager` en la simulación. Ante un error debe detener las salidas. El firmware de arranque sigue desarmado y sin un programa de usuario conectado a sus salidas.
+
+El programa en memoria se valida y copia al cargarlo. La versión 1 admite hasta 128 nodos, ordenados de modo que cada referencia apunte a un índice anterior, y una asignación por salida. Así, cada nodo se evalúa una vez y se excluyen ciclos. Una salida sin asignación recibe duty 0. Las salidas digitales aceptan una asignación de 100 % y las PWM, un duty constante de 0 a 100 % cuando el nodo asociado está activo.
+
+| Operación | Entradas y parámetro |
+| --- | --- |
+| `literal` | Parámetro booleano 0 o 1. |
+| `input` | Canal digital lógico 1–8 en el primer operando. |
+| `adc_at_least` | Umbral inclusivo de 0 a 4095 en el parámetro. |
+| `invert` | Índice del nodo a negar. |
+| `all`, `any` | Dos índices de nodos. |
+| `on_delay` | Índice de un nodo y duración en milisegundos. Empieza al observar verdadero y se reinicia al observar falso. |
+
+Cada ciclo evalúa el valor observado en su muestra. Un reloj que retrocede o una cuenta ADC fuera de rango deja todas las consignas en cero y requiere una nueva carga. Un intento de carga inválido también invalida el programa anterior. La representación en memoria queda separada del formato de intercambio y de la persistencia de P3.
 
 ## Procedencia auditada
 

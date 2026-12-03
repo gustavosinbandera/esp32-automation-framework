@@ -1,0 +1,70 @@
+#pragma once
+
+#include "automation/board.hpp"
+
+namespace automation {
+
+inline constexpr std::size_t max_nodes = 128;
+enum class Op : std::uint8_t { literal, input, adc_at_least, invert, all, any, on_delay };
+
+struct Node {
+    Op op = Op::literal;
+    std::uint8_t first = 0;
+    std::uint8_t second = 0;
+    std::uint32_t parameter = 0;
+};
+
+struct OutputBinding {
+    std::uint8_t channel = 0; // 1–8
+    std::uint8_t node = 0;    // Index into the ordered program
+    std::uint8_t duty = 0;    // Digital uses 100; PWM uses 0–100
+};
+
+struct Program {
+    std::uint16_t version = 1;
+    std::size_t node_count = 0;
+    std::size_t output_count = 0;
+    std::array<Node, max_nodes> nodes{};
+    std::array<OutputBinding, channels> outputs{};
+};
+
+enum class EngineStatus {
+    ok, invalid_profile, invalid_size, invalid_version, invalid_node,
+    invalid_output, inactive, invalid_sample, clock_reversed
+};
+
+struct Sample {
+    std::uint64_t now_ms;
+    std::array<bool, channels> inputs;
+    std::uint16_t adc_raw;
+};
+
+// Logical intent only. A zero duty is inactive regardless of pin polarity.
+struct Outputs {
+    std::array<unsigned, channels> duty{};
+};
+
+EngineStatus validate(const Program& program, const Profile& profile, const Modes& modes);
+
+class Engine final {
+public:
+    EngineStatus load(const Program& program, const Profile& profile, const Modes& modes);
+    EngineStatus step(const Sample& sample, Outputs& outputs);
+
+    // Clears timer state and requires an explicit load before any new steps.
+    void reset();
+
+private:
+    struct Timer {
+        bool running = false;
+        std::uint64_t since_ms = 0;
+    };
+
+    Program program_{};
+    std::array<Timer, max_nodes> timers_{};
+    std::uint64_t last_ms_ = 0;
+    bool loaded_ = false;
+    bool stepped_ = false;
+};
+
+}  // namespace automation

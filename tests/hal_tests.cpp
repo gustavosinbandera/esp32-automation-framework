@@ -1,3 +1,4 @@
+#include "automation/engine.hpp"
 #include "automation/virtual_hal.hpp"
 
 #include <cstdlib>
@@ -182,6 +183,133 @@ void faults() {
     CHECK(unsafe.state() == State::fault && unsafe.arm() == Status::inactive);
 }
 
+Program demo_program() {
+    Program program;
+    program.node_count = 7;
+    program.nodes[0] = {Op::input, 1, 0, 0};
+    program.nodes[1] = {Op::adc_at_least, 0, 0, 2048};
+    program.nodes[2] = {Op::all, 0, 1, 0};
+    program.nodes[3] = {Op::on_delay, 2, 0, 20};
+    program.nodes[4] = {Op::invert, 0, 0, 0};
+    program.nodes[5] = {Op::literal, 0, 0, 0};
+    program.nodes[6] = {Op::any, 4, 5, 0};
+    program.output_count = 2;
+    program.outputs[0] = {1, 3, 100};
+    program.outputs[1] = {8, 6, 35};
+    return program;
+}
+
+void engine() {
+    auto modes = digital_modes;
+    modes[7] = Mode::pwm;
+    VirtualHal hal;
+    IoManager io(hal);
+    Engine runtime;
+    CHECK(io.start(virtual_v1, modes) == Status::ok);
+    CHECK(runtime.load(demo_program(), virtual_v1, modes) == EngineStatus::ok);
+    CHECK(io.arm() == Status::ok);
+
+    Sample sample{};
+    Outputs outputs;
+    const auto cycle = [&](std::uint64_t now, bool active, std::uint16_t raw) {
+        CHECK(hal.inject_input(0, !active));
+        CHECK(hal.inject_adc(raw));
+        CHECK(io.input(1, sample.inputs[0]) == Status::ok);
+        CHECK(io.analog(sample.adc_raw) == Status::ok);
+        sample.now_ms = now;
+        CHECK(runtime.step(sample, outputs) == EngineStatus::ok);
+        CHECK(io.digital(1, outputs.duty[0] == 100) == Status::ok);
+        CHECK(io.pwm(8, outputs.duty[7]) == Status::ok);
+    };
+
+    cycle(0, false, 0);
+    CHECK(!hal.levels()[0] && hal.duties()[7] == 35);
+    cycle(10, true, 2047);
+    CHECK(!hal.levels()[0] && hal.duties()[7] == 0);
+    cycle(20, true, 2048);
+    CHECK(!hal.levels()[0]);
+    cycle(39, true, 4095);
+    CHECK(!hal.levels()[0]);
+    cycle(40, true, 4095);
+    CHECK(hal.levels()[0]);
+    cycle(41, false, 4095);
+    CHECK(!hal.levels()[0]);
+    cycle(42, true, 4095);
+    CHECK(!hal.levels()[0]);
+    cycle(62, true, 4095);
+    CHECK(hal.levels()[0]);
+
+    sample.now_ms = 61;
+    CHECK(runtime.step(sample, outputs) == EngineStatus::clock_reversed);
+    CHECK(outputs.duty[0] == 0 && outputs.duty[7] == 0);
+    CHECK(io.stop() == Status::ok && !hal.levels()[0]);
+    CHECK(runtime.step(sample, outputs) == EngineStatus::inactive);
+    CHECK(runtime.load(demo_program(), virtual_v1, modes) == EngineStatus::ok);
+    sample.adc_raw = 4096;
+    CHECK(runtime.step(sample, outputs) == EngineStatus::invalid_sample);
+    CHECK(runtime.step(sample, outputs) == EngineStatus::inactive);
+}
+
+void engine_validation() {
+    auto modes = digital_modes;
+    modes[7] = Mode::pwm;
+    const auto check = [&](const Program& program, EngineStatus status) {
+        CHECK(validate(program, gps_io_v1, modes) == status);
+    };
+
+    const auto program = demo_program();
+    check(program, EngineStatus::ok);
+    CHECK(validate(program, gps_io_v1, digital_modes) == EngineStatus::invalid_output);
+    auto changed = program;
+    ++changed.version;
+    check(changed, EngineStatus::invalid_version);
+    changed = program;
+    changed.node_count = max_nodes + 1;
+    check(changed, EngineStatus::invalid_size);
+    changed = program;
+    changed.output_count = channels + 1;
+    check(changed, EngineStatus::invalid_size);
+    changed = program;
+    changed.nodes[3].first = 3;
+    check(changed, EngineStatus::invalid_node);
+    changed.nodes[3].first = 4;
+    check(changed, EngineStatus::invalid_node);
+    changed = program;
+    changed.nodes[0].first = 0;
+    check(changed, EngineStatus::invalid_node);
+    changed = program;
+    changed.nodes[0].op = static_cast<Op>(255);
+    check(changed, EngineStatus::invalid_node);
+    changed = program;
+    changed.outputs[1].channel = 1;
+    check(changed, EngineStatus::invalid_output);
+    changed.outputs[1].channel = 9;
+    check(changed, EngineStatus::invalid_output);
+    changed = program;
+    changed.outputs[0].node = 7;
+    check(changed, EngineStatus::invalid_output);
+    changed = program;
+    changed.outputs[1].duty = 101;
+    check(changed, EngineStatus::invalid_output);
+
+    Engine runtime;
+    Outputs outputs;
+    CHECK(runtime.load(program, gps_io_v1, modes) == EngineStatus::ok);
+    CHECK(runtime.load(changed, gps_io_v1, modes) == EngineStatus::invalid_output);
+    CHECK(runtime.step({}, outputs) == EngineStatus::inactive);
+
+    Program full;
+    full.node_count = max_nodes;
+    full.nodes[0].parameter = 1;
+    for (std::size_t i = 1; i < max_nodes; ++i) {
+        full.nodes[i] = {Op::on_delay, static_cast<std::uint8_t>(i - 1), 0, 0};
+    }
+    full.output_count = 1;
+    full.outputs[0] = {1, static_cast<std::uint8_t>(max_nodes - 1), 100};
+    CHECK(runtime.load(full, gps_io_v1, modes) == EngineStatus::ok);
+    CHECK(runtime.step({}, outputs) == EngineStatus::ok && outputs.duty[0] == 100);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -191,5 +319,7 @@ int main(int argc, char** argv) {
     else if (suite == "virtual") virtual_io();
     else if (suite == "rejections") rejections();
     else if (suite == "faults") faults();
+    else if (suite == "engine") engine();
+    else if (suite == "engine_validation") engine_validation();
     else CHECK(false);
 }

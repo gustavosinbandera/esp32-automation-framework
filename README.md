@@ -1,6 +1,6 @@
 # ESP32 Automation Framework
 
-P0 y P1 implementan la base del firmware y la HAL de la tarjeta GPS IO v1. El perfil físico usa ocho entradas digitales, ocho salidas digitales o PWM y un ADC. El perfil virtual ejecuta el mismo gestor de E/S en host y WebAssembly.
+P0 y P1 implementan la base del firmware y la HAL de la tarjeta GPS IO v1. P2 incorpora un motor determinista que se ejercita en host y WebAssembly con la placa virtual. El perfil físico usa ocho entradas digitales, ocho salidas digitales o PWM y un ADC. El perfil virtual ejecuta el mismo gestor de E/S en host y WebAssembly.
 
 ## Verificar en host
 
