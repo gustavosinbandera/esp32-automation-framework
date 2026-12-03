@@ -23,3 +23,5 @@ Consulta [resultados](TEST_REPORT.md) para el estado de las ejecuciones.
 - [ ] Studio — Lienzo con conexiones visuales entre bloques y despliegue web.
 - [x] Studio — Consola serie local y lectura de entradas físicas mediante la Raspberry.
 - [ ] Studio — Verificar las consignas GPIO/PWM del nuevo comando STATUS en banco.
+- [x] Motor y Studio — Ciclo disparado por flanco, apagado y rearmado por un pulso nuevo.
+- [ ] Banco — Flashear y validar LOOP con dos pulsos físicos consecutivos.

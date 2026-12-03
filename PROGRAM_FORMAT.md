@@ -24,6 +24,7 @@ El editor exporta un documento JSON. El simulador y el firmware pueden validar e
 | `invert` | `source`, ID de origen |
 | `all`, `any` | `left` y `right`, IDs de origen |
 | `on_delay` | `source` y `ms`, de 0 a 4294967295 milisegundos |
+| `pulse_window` | `source` y `ms`, de 1 a 16000 milisegundos. Un flanco ascendente abre la ventana aunque se suelte la entrada. |
 
 Las asignaciones digitales tienen `channel`, `mode` y `source`. Las asignaciones PWM incluyen además `duty_pct` de 0 a 100. Cada canal puede asignarse una vez y su modo debe coincidir con el de la placa configurada. Las salidas sin asignación reciben duty cero.
 
@@ -57,7 +58,10 @@ Con la placa preparada para banco, envía un solo comando por vez a la variante 
 | Comando | Comportamiento |
 | --- | --- |
 | `RUN` + LF | Intenta armar E/S y abre una ventana de 2000 ms para el programa preparado al arrancar. Responde `PROGRAM OK running 2000`, `PROGRAM ERR no_program`, `PROGRAM ERR busy` o `PROGRAM ERR arm_failed`. |
+| `LOOP` + LF | Habilita una sesión de banco de hasta cinco minutos. El motor espera pulsos en la placa y permite repetir el ciclo con un nuevo flanco tras el apagado. Todas las salidas del programa deben depender del mismo `pulse_window` disparado por una entrada digital, directamente o mediante `on_delay`. |
 | `STOP` + LF | Detiene el programa y lleva las salidas a reposo. Responde `PROGRAM OK stopped` o `PROGRAM ERR stop_failed`. |
 | Byte `0x18` | Descarta la trama parcial y, si había una ejecución activa, solicita la misma parada. |
 
-El plazo no se renueva. El bucle comprueba el vencimiento usando el reloj monotónico del ESP32 y solicita la parada aunque se desconecte el puerto serie. Si falla una lectura, la ejecución o la escritura de una salida, se intenta apagar todo y el fallo queda enclavado hasta reiniciar. Los comandos `PUT` se rechazan durante una ejecución. El arranque y el guardado por sí solos mantienen las salidas desarmadas. La latencia de la parada queda por medir en banco.
+El plazo de la sesión no se renueva. El bucle comprueba el vencimiento usando el reloj monotónico del ESP32 y solicita la parada aunque se desconecte el puerto serie. Si falla una lectura, la ejecución o la escritura de una salida, se intenta apagar todo y el fallo queda enclavado hasta reiniciar. Los comandos `PUT` se rechazan durante una ejecución. El arranque y el guardado por sí solos mantienen las salidas desarmadas. La latencia de la parada queda por medir en banco.
+
+El [ejemplo cíclico](ejemplos/secuencia-ciclica-8-salidas.json) inicia OUT 1 con un flanco de IN 1 y añade una salida cada 2 s. OUT 8 se activa a los 14 s y todas se apagan a los 16 s. El primer muestreo establece el nivel inicial. Si IN 1 ya estaba activa al habilitar el bucle, primero debe liberarse. Los flancos durante el ciclo, incluido su último muestreo, se descartan. Una señal que permanezca en alto no provoca otro ciclo. El muestreo físico es aproximadamente cada 10 ms y los pulsos que transcurran entre dos muestras pueden pasar inadvertidos.

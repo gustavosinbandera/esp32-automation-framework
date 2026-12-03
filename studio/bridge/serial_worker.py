@@ -35,13 +35,14 @@ def transact(port, command, timeout=2):
 
 
 def parse_status(line):
-    match = re.fullmatch(r"PROGRAM OK status (running|disarmed) 0x([0-9a-fA-F]{2}) ([0-9,]+)", line)
+    match = re.fullmatch(r"PROGRAM OK status (running|disarmed|mirror) 0x([0-9a-fA-F]{2}) ([0-9,]+)", line)
     if not match:
         return None
     duty = [int(number) for number in match[3].split(",")]
     if len(duty) != 8 or any(value > 100 for value in duty):
         return None
-    return {"inputs": int(match[2], 16), "outputs": duty, "device_running": match[1] == "running"}
+    return {"inputs": int(match[2], 16), "outputs": duty, "device_running": match[1] == "running",
+            "mirror": match[1] == "mirror"}
 
 
 def monitor(port):
@@ -59,8 +60,11 @@ def monitor(port):
         status = {"inputs": int(match[1], 16), "outputs": None}
     if status.get("device_running"):
         raise RuntimeError("La placa ya está ejecutando un programa. Espera a que se detenga y reconecta.")
-    event(state="idle", **status,
-          detail="Conectado." if modern else "El firmware instalado reporta entradas. Las consignas de salida requieren STATUS.")
+    mirror = bool(status.get("mirror"))
+    detail = "Diagnóstico activo: cada entrada se copia a su salida." if mirror else "Conectado."
+    if not modern:
+        detail = "El firmware instalado reporta entradas. Las consignas de salida requieren STATUS."
+    event(state="monitoring" if mirror else "idle", **status, detail=detail)
 
     deadline = 0
     waiting = False
@@ -80,10 +84,11 @@ def monitor(port):
                 waiting = False
                 response = transact(port, "STOP")
                 running = False
+                mirror = False
                 event(state="idle" if response == "PROGRAM OK stopped" else "error",
                       detail=response, outputs=[0] * 8 if response == "PROGRAM OK stopped" and modern else None)
                 continue
-            if command == "wait" and not running and not waiting:
+            if command == "wait" and not (running or waiting or mirror):
                 waiting = True
                 deadline = time.monotonic() + 300
                 event(state="waiting", detail="Esperando IN 1, hasta 5 minutos.")
@@ -121,18 +126,28 @@ def monitor(port):
                 event(**status)
                 last_status = status
             event(samples=samples)
+            launch = "LOOP" if command == "loop" and not (waiting or mirror) else ""
             if waiting and status["inputs"] & 1:
+                launch = "RUN"
+            if launch:
                 waiting = False
-                # Mark it before sending so cleanup attempts STOP even after a lost reply.
+                # Stop on disconnect even when a command was sent but its reply was lost.
                 running = True
-                response = transact(port, "RUN")
+                response = transact(port, launch)
                 match = re.fullmatch(r"PROGRAM OK running ([0-9]+)", response)
                 if not match:
+                    if response.startswith("PROGRAM ERR "):
+                        running = False
+                        event(state="idle", detail=response)
+                        continue
                     raise RuntimeError(response)
                 deadline = time.monotonic() + int(match[1]) / 1000
-                event(state="running", detail=f"Ejecución de banco: {match[1]} ms. Mantén IN 1 activa.")
+                detail = ("Bucle habilitado: da un pulso a IN 1. STOP detiene la sesión."
+                          if launch == "LOOP" else
+                          f"Ejecución de banco: {match[1]} ms. Mantén IN 1 activa.")
+                event(state="running", detail=detail)
     finally:
-        if running:
+        if running or mirror:
             transact(port, "STOP")
 
 

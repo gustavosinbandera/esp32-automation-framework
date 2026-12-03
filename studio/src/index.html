@@ -12,6 +12,7 @@
     <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Automation Studio</h1></div>
     <div class="file-actions">
       <button id="example" type="button">Ejemplo</button>
+      <button id="cycle-example" type="button">Ejemplo cíclico</button>
       <label class="button" for="open-file">Importar JSON</label>
       <input id="open-file" type="file" accept=".json,application/json">
       <button id="download" type="button">Exportar JSON</button>
@@ -59,6 +60,7 @@
         <p>Ejecuta el programa ya guardado en el ESP32 cuando se active la entrada física IN 1.</p>
         <label class="confirmation"><input id="bench-confirm" type="checkbox"> La placa está en el banco y las cargas son seguras.</label>
         <button id="board-wait" type="button" disabled>Esperar IN 1</button>
+        <button id="board-loop" type="button" disabled>Iniciar bucle por pulsos</button>
       </div>
       <div class="gpio-grid">
         <div><h3>Entradas · nivel leído</h3><div id="real-inputs" class="channels"></div></div>

@@ -89,3 +89,7 @@ En el navegador de la Mac se verificó el ejemplo digital. OUT 2 se activó al a
 Se compiló Studio con Emscripten y pasó la comprobación de WebAssembly en Node. Se compiló el firmware de provisión con los comandos serie `INPUTS` y `STATUS`. El firmware con `STATUS` no se instaló en esta sesión.
 
 Desde el navegador local se conectó el puente a la Raspberry por Tailscale. La placa ya instalada respondió `PROGRAM OK inputs 0x00`. La consola mostró las ocho entradas inactivas y dejó las consignas de salida sin dato, porque esa versión solo admite `INPUTS`. No se envió RUN ni se accionaron las salidas.
+
+## Ciclo por pulso
+
+Pasaron 9/9 suites en host con ASan y UBSan y 9/9 en WASM. La prueba del controlador esperó 31 segundos virtuales antes del primer disparo, comprobó el apagado al vencer la ventana y el rearme por un segundo pulso. El mismo ejemplo de ocho salidas que carga Studio ejecutó dos secuencias completas en WASM con pulsos simulados de 10 ms. Las compilaciones ESP-IDF v5.5.6 digital y PWM con provisión terminaron correctamente. El firmware de esta entrega no se grabó en la placa y la duración mínima del pulso físico queda por medir.

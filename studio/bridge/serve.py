@@ -86,16 +86,16 @@ class Bridge:
             self.connect()
             return
         with self.lock:
-            if action not in {"wait", "stop", "disconnect"}:
+            if action not in {"wait", "loop", "stop", "disconnect"}:
                 raise ValueError("Acción desconocida.")
             if self.process is None:
                 raise ValueError("Conecta la placa primero.")
-            if action == "wait" and self.state["state"] != "idle":
+            if action in {"wait", "loop"} and self.state["state"] != "idle":
                 raise ValueError("La placa debe estar conectada y en reposo.")
             self.process.stdin.write(action + "\n")
             self.process.stdin.flush()
-            if action == "wait":
-                self.state.update(state="waiting", detail="Preparando la espera de IN 1…")
+            if action in {"wait", "loop"}:
+                self.state.update(state="waiting", detail="Preparando la sesión de prueba…")
 
 
 bridge = Bridge()

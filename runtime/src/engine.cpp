@@ -19,6 +19,9 @@ bool valid_node(const Node& node, std::size_t index) {
             return node.first < index && node.second < index && node.parameter == 0;
         case Op::on_delay:
             return node.first < index && node.second == 0;
+        case Op::pulse_window:
+            return node.first < index && node.second == 0 &&
+                   node.parameter > 0 && node.parameter <= max_pulse_window_ms;
     }
     return false;
 }
@@ -70,6 +73,7 @@ EngineStatus Engine::step(const Sample& sample, Outputs& outputs) {
         reset();
         return sample.adc_raw > 4095 ? EngineStatus::invalid_sample : EngineStatus::clock_reversed;
     }
+    const bool first_step = !stepped_;
     stepped_ = true;
     last_ms_ = sample.now_ms;
     std::array<bool, max_nodes> values{};
@@ -88,8 +92,23 @@ EngineStatus Engine::step(const Sample& sample, Outputs& outputs) {
                     timer.running = false;
                     break;
                 }
-                if (!timer.running) timer = {true, sample.now_ms};
+                if (!timer.running) timer = {true, false, sample.now_ms};
                 values[i] = sample.now_ms - timer.since_ms >= node.parameter;
+                break;
+            }
+            case Op::pulse_window: {
+                auto& timer = timers_[i];
+                const bool high = values[node.first];
+                const bool rising = !first_step && high && !timer.previous;
+                timer.previous = high;
+                if (timer.running) {
+                    // The expiry sample is inactive, resetting any downstream delays.
+                    timer.running = sample.now_ms - timer.since_ms < node.parameter;
+                } else if (rising) {
+                    timer.running = true;
+                    timer.since_ms = sample.now_ms;
+                }
+                values[i] = timer.running;
                 break;
             }
         }

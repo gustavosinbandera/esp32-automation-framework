@@ -14,6 +14,7 @@ const types = {
   all: ['Todas activas', { left: '', right: '' }],
   any: ['Alguna activa', { left: '', right: '' }],
   on_delay: ['Retardo al activar', { source: '', ms: 500 }],
+  pulse_window: ['Ciclo por pulso', { source: '', ms: 16000 }],
 };
 const labels = {
   value: 'Valor', channel: 'Canal', threshold_raw: 'Umbral ADC', source: 'Origen',
@@ -179,8 +180,11 @@ function renderNodes() {
       if (key === 'value') control = select([['false', 'Falso'], ['true', 'Verdadero']], node[key], (value) => update(value === 'true'));
       else if (['source', 'left', 'right'].includes(key)) control = reference(node[key], update);
       else if (key === 'channel') control = integer(node[key], 1, 8, update);
-      else control = integer(node[key], 0, key === 'ms' ? 4294967295 : 4095, update);
-      row.append(field(labels[key], control));
+      else {
+        const window = key === 'ms' && node.op === 'pulse_window';
+        control = integer(node[key], window ? 1 : 0, window ? 16000 : key === 'ms' ? 4294967295 : 4095, update);
+      }
+      row.append(field(key === 'ms' && node.op === 'pulse_window' ? 'Duración (ms)' : labels[key], control));
     }
     row.append(removeButton(node.id, () => { draft.nodes.splice(index, 1); edited(); render(); }));
     return row;
@@ -273,6 +277,22 @@ function activate(program) {
 
 $('board').addEventListener('change', (event) => { draft.board.id = event.target.value; edited(); });
 $('example').addEventListener('click', () => { draft = example(); edited(); render(); });
+$('cycle-example').addEventListener('click', async () => {
+  try {
+    const response = await fetch('./secuencia-ciclica-8-salidas.json');
+    if (!response.ok) throw new Error('No se pudo abrir el ejemplo cíclico.');
+    const json = await response.text();
+    const program = JSON.parse(json);
+    validate(json, program);
+    draft = program;
+    edited();
+    render();
+    activate(draft);
+    dirty = false;
+    loadedLabel();
+    tell('Ciclo cargado. Pulsa y suelta IN 1 para dispararlo.');
+  } catch (error) { tell(error.message, 'error'); }
+});
 $('add-node').addEventListener('click', () => {
   let next = draft.nodes.length + 1;
   while (draft.nodes.some(({ id }) => id === `bloque_${next}`)) ++next;

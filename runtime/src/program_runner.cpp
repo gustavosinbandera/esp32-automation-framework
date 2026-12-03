@@ -1,6 +1,24 @@
 #include "automation/program_runner.hpp"
 
 namespace automation {
+namespace {
+
+bool supports_loop(const Program& program) {
+    if (program.output_count == 0) return false;
+    std::size_t trigger = max_nodes;
+    for (std::size_t i = 0; i < program.output_count; ++i) {
+        std::size_t node = program.outputs[i].node;
+        while (program.nodes[node].op == Op::on_delay) node = program.nodes[node].first;
+        const auto& window = program.nodes[node];
+        if (window.op != Op::pulse_window || program.nodes[window.first].op != Op::input)
+            return false;
+        if (trigger != max_nodes && trigger != node) return false;
+        trigger = node;
+    }
+    return true;
+}
+
+}  // namespace
 
 bool ProgramRunner::stage(const Program& program) {
     if (running_ || faulted_ || validate(program, profile_, modes_) != EngineStatus::ok)
@@ -10,13 +28,15 @@ bool ProgramRunner::stage(const Program& program) {
     return true;
 }
 
-RunStatus ProgramRunner::start(std::uint64_t now_ms) {
+RunStatus ProgramRunner::start(std::uint64_t now_ms, bool loop) {
     if (running_) return RunStatus::busy;
     if (faulted_ || io_.state() != State::disarmed) return RunStatus::fault;
     if (!staged_) return RunStatus::no_program;
+    if (loop && !supports_loop(program_)) return RunStatus::unsuitable_loop;
     if (engine_.load(program_, profile_, modes_) != EngineStatus::ok || io_.arm() != Status::ok)
         return finish(RunStatus::fault);
 
+    duration_ms_ = loop ? loop_lease_ms : lease_ms;
     started_ms_ = now_ms;
     last_ms_ = now_ms;
     applied_ = {};
@@ -28,7 +48,7 @@ RunStatus ProgramRunner::start(std::uint64_t now_ms) {
 RunStatus ProgramRunner::tick(std::uint64_t now_ms) {
     if (!running_) return RunStatus::idle;
     if (now_ms < last_ms_) return finish(RunStatus::fault);
-    if (now_ms - started_ms_ >= lease_ms) return finish(RunStatus::expired);
+    if (now_ms - started_ms_ >= duration_ms_) return finish(RunStatus::expired);
     last_ms_ = now_ms;
 
     Sample sample{now_ms, {}, 0};

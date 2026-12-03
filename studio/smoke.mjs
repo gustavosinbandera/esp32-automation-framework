@@ -35,3 +35,25 @@ assert.equal(load(JSON.stringify(document), 1), 0);
 assert.match(wasm.UTF8ToString(wasm._studio_error()), /\|nodes\[0\]\|/);
 assert.equal(wasm._studio_step(502, 0, 0), 1);
 console.log('Studio WASM: carga, temporizador, PWM y validación comprobados.');
+
+const { readFile } = await import('node:fs/promises');
+const sequence = await readFile(new URL('./dist/secuencia-ciclica-8-salidas.json', import.meta.url), 'utf8');
+const zeroMaskAddress = wasm._malloc(Buffer.byteLength(sequence));
+try {
+  const bytes = new TextEncoder().encode(sequence);
+  wasm.HEAPU8.set(bytes, zeroMaskAddress);
+  assert.equal(wasm._studio_load(zeroMaskAddress, bytes.length, 0, 0, 1), 1);
+} finally {
+  wasm._free(zeroMaskAddress);
+}
+assert.equal(wasm._studio_step(0, 0, 0), 1);
+for (let ms = 10; ms <= 50000; ms += 10) {
+  const high = ms === 1000 || ms === 5000 || ms === 30000;
+  assert.equal(wasm._studio_step(ms, high ? 1 : 0, 0), 1);
+  for (let i = 0; i < 8; i++) {
+    const on = (ms >= 1000 + i * 2000 && ms < 17000) ||
+      (ms >= 30000 + i * 2000 && ms < 46000);
+    assert.equal(wasm._studio_duty(i), on ? 100 : 0, `t=${ms}, OUT ${i + 1}`);
+  }
+}
+console.log('Studio WASM: dos ciclos completos con pulsos de 10 ms y apagado final.');

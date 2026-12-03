@@ -22,3 +22,5 @@ En la Mac de banco, abre `http://127.0.0.1:8766/` mientras corre `python3 studio
 En **Placa real**, pulsa **Conectar**. La consola muestra respuestas serie e indica el nivel leído en cada GPIO de entrada. La columna de salida muestra las consignas cuando el firmware admite el comando `STATUS`. La versión de diagnóstico anterior admite `INPUTS` y deja esas salidas sin lectura. La consigna reportada por software no es una medición eléctrica.
 
 Para la prueba supervisada, confirma las cargas seguras y pulsa **Esperar IN 1**. El puente espera hasta cinco minutos y envía `RUN` cuando detecta la entrada física activa. El firmware conserva su límite propio de ejecución. **STOP** cancela la espera o detiene la sesión de banco. Este panel controla el programa previamente guardado en el ESP32.
+
+**Ejemplo cíclico** carga el programa de ocho salidas disparado por un pulso. Pulsa **Ejecutar**, acciona y suelta **IN 1**. El ciclo termina a los 16 s desde el pulso. Otro pulso después del apagado inicia otro ciclo. En la placa real, **Iniciar bucle por pulsos** requiere el firmware con `LOOP` y que ese programa ya esté guardado en el ESP32.

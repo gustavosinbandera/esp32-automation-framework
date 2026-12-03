@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "board": {
+    "id": "gps_io_v1",
+    "profile_version": 1
+  },
+  "nodes": [
+    {
+      "id": "inicio",
+      "op": "input",
+      "channel": 1
+    },
+    {
+      "id": "ciclo",
+      "op": "pulse_window",
+      "source": "inicio",
+      "ms": 16000
+    },
+    {
+      "id": "paso_2",
+      "op": "on_delay",
+      "source": "ciclo",
+      "ms": 2000
+    },
+    {
+      "id": "paso_3",
+      "op": "on_delay",
+      "source": "paso_2",
+      "ms": 2000
+    },
+    {
+      "id": "paso_4",
+      "op": "on_delay",
+      "source": "paso_3",
+      "ms": 2000
+    },
+    {
+      "id": "paso_5",
+      "op": "on_delay",
+      "source": "paso_4",
+      "ms": 2000
+    },
+    {
+      "id": "paso_6",
+      "op": "on_delay",
+      "source": "paso_5",
+      "ms": 2000
+    },
+    {
+      "id": "paso_7",
+      "op": "on_delay",
+      "source": "paso_6",
+      "ms": 2000
+    },
+    {
+      "id": "paso_8",
+      "op": "on_delay",
+      "source": "paso_7",
+      "ms": 2000
+    }
+  ],
+  "outputs": [
+    {
+      "channel": 1,
+      "mode": "digital",
+      "source": "ciclo"
+    },
+    {
+      "channel": 2,
+      "mode": "digital",
+      "source": "paso_2"
+    },
+    {
+      "channel": 3,
+      "mode": "digital",
+      "source": "paso_3"
+    },
+    {
+      "channel": 4,
+      "mode": "digital",
+      "source": "paso_4"
+    },
+    {
+      "channel": 5,
+      "mode": "digital",
+      "source": "paso_5"
+    },
+    {
+      "channel": 6,
+      "mode": "digital",
+      "source": "paso_6"
+    },
+    {
+      "channel": 7,
+      "mode": "digital",
+      "source": "paso_7"
+    },
+    {
+      "channel": 8,
+      "mode": "digital",
+      "source": "paso_8"
+    }
+  ]
+}

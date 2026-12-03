@@ -5,7 +5,8 @@
 namespace automation {
 
 inline constexpr std::size_t max_nodes = 128;
-enum class Op : std::uint8_t { literal, input, adc_at_least, invert, all, any, on_delay };
+inline constexpr std::uint32_t max_pulse_window_ms = 16000;
+enum class Op : std::uint8_t { literal, input, adc_at_least, invert, all, any, on_delay, pulse_window };
 
 struct Node {
     Op op = Op::literal;
@@ -57,6 +58,7 @@ public:
 private:
     struct Timer {
         bool running = false;
+        bool previous = false;
         std::uint64_t since_ms = 0;
     };
 

@@ -308,20 +308,27 @@ private:
                 case Op::all:
                 case Op::any: shape |= bit(left_key) | bit(right_key); break;
                 case Op::on_delay:
+                case Op::pulse_window:
                     shape |= bit(source_key) | bit(ms_key);
                     spec.left = source;
                     spec.node.parameter = duration;
                     break;
             }
-            return presence(seen, shape, shape);
+            if (!presence(seen, shape, shape)) return false;
+            if (spec.node.op == Op::pulse_window &&
+                (duration == 0 || duration > max_pulse_window_ms)) {
+                field_ = keys[ms_key];
+                return fail(JsonCode::invalid_value);
+            }
+            return true;
         });
     }
 
     bool operation(Op& op) {
         Token value;
         if (!string(value)) return false;
-        constexpr std::array<std::string_view, 7> names{
-            "literal", "input", "adc_at_least", "invert", "all", "any", "on_delay"
+        constexpr std::array<std::string_view, 8> names{
+            "literal", "input", "adc_at_least", "invert", "all", "any", "on_delay", "pulse_window"
         };
         for (unsigned i = 0; i < names.size(); ++i) {
             if (names[i] == value.view()) {

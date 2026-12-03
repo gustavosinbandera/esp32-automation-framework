@@ -28,7 +28,7 @@ if(BUILD_TESTING)
         # CTest runs locally under Node. Load the module from disk.
         target_link_options(hal_tests PRIVATE -sENVIRONMENT=node -sWASM_ASYNC_COMPILATION=0)
     endif()
-    foreach(suite profiles virtual rejections faults engine engine_validation program_json program_json_rejections)
+    foreach(suite profiles virtual rejections faults engine engine_validation program_json program_json_rejections pulse_loop)
         add_test(NAME hal.${suite} COMMAND hal_tests ${suite})
     endforeach()
 endif()

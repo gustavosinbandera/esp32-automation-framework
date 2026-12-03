@@ -1,5 +1,6 @@
 #include "automation/engine.hpp"
 #include "automation/program_json.hpp"
+#include "automation/program_runner.hpp"
 #include "automation/virtual_hal.hpp"
 
 #include <cstdlib>
@@ -441,6 +442,60 @@ void program_json_rejections() {
            JsonCode::duplicate_output, JsonSection::outputs, "channel");
 }
 
+void pulse_loop() {
+    constexpr std::string_view json = R"({
+        "schema_version":1,"board":{"id":"virtual_v1","profile_version":1},
+        "nodes":[{"id":"in","op":"input","channel":1},
+                 {"id":"cycle","op":"pulse_window","source":"in","ms":16000},
+                 {"id":"next","op":"on_delay","source":"cycle","ms":2000}],
+        "outputs":[{"channel":1,"mode":"digital","source":"cycle"},
+                   {"channel":8,"mode":"digital","source":"next"}]
+    })";
+    Program program;
+    CHECK(decode_program_json(json, virtual_v1, digital_modes, program));
+    VirtualHal hal;
+    IoManager io(hal);
+    ProgramRunner runner(io, virtual_v1, digital_modes);
+    CHECK(io.start(virtual_v1, digital_modes) == Status::ok);
+
+    auto unsafe = program;
+    unsafe.outputs[0].node = 0; // A direct input is not gated by the window.
+    CHECK(runner.stage(unsafe));
+    CHECK(runner.start(0, true) == RunStatus::unsuitable_loop);
+    CHECK(io.state() == State::disarmed);
+    CHECK(runner.stage(program));
+    CHECK(runner.start(0, true) == RunStatus::running);
+
+    const auto sample = [&](std::uint64_t ms, bool active) {
+        CHECK(hal.inject_input(0, !active));
+        CHECK(runner.tick(ms) == RunStatus::running);
+    };
+    sample(0, true);  // Already high on arm: wait for a new edge.
+    sample(30000, true);
+    CHECK(!hal.levels()[0]);
+    sample(30010, false);
+    sample(31000, true);
+    CHECK(hal.levels()[0] && !hal.levels()[7]);
+    sample(31010, false);
+    sample(32999, false);
+    CHECK(hal.levels()[0] && !hal.levels()[7]);
+    sample(33000, false);
+    CHECK(hal.levels()[0] && hal.levels()[7]);
+    sample(40000, true);
+    sample(47000, true); // Pulse during the window did not extend it.
+    CHECK(!hal.levels()[0] && !hal.levels()[7]);
+    sample(48000, true);
+    CHECK(!hal.levels()[0]);
+    sample(48010, false);
+    sample(49000, true);
+    CHECK(hal.levels()[0]);
+    sample(49010, false);
+    sample(51000, false);
+    CHECK(hal.levels()[7]);
+    CHECK(runner.tick(ProgramRunner::loop_lease_ms) == RunStatus::expired);
+    CHECK(!hal.levels()[0] && !hal.levels()[7] && io.state() == State::disarmed);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -454,5 +509,6 @@ int main(int argc, char** argv) {
     else if (suite == "engine_validation") engine_validation();
     else if (suite == "program_json") program_json();
     else if (suite == "program_json_rejections") program_json_rejections();
+    else if (suite == "pulse_loop") pulse_loop();
     else CHECK(false);
 }

@@ -85,12 +85,17 @@ void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, 
         } else if (line == "STOP") {
             const auto status = runner.stop();
             std::puts(status == RunStatus::stopped ? "PROGRAM OK stopped" : "PROGRAM ERR stop_failed");
-        } else if (line == "RUN") {
-            const auto status = runner.start(static_cast<std::uint64_t>(esp_timer_get_time() / 1000));
+        } else if (line == "RUN" || line == "LOOP") {
+            const bool loop = line == "LOOP";
+            const auto status = runner.start(static_cast<std::uint64_t>(esp_timer_get_time() / 1000), loop);
             switch (status) {
-                case RunStatus::running: std::puts("PROGRAM OK running 2000"); break;
+                case RunStatus::running:
+                    std::printf("PROGRAM OK running %u\n", static_cast<unsigned>(
+                        loop ? ProgramRunner::loop_lease_ms : ProgramRunner::lease_ms));
+                    break;
                 case RunStatus::busy: std::puts("PROGRAM ERR busy"); break;
                 case RunStatus::no_program: std::puts("PROGRAM ERR no_program"); break;
+                case RunStatus::unsuitable_loop: std::puts("PROGRAM ERR unsuitable_loop"); break;
                 default: std::puts("PROGRAM ERR arm_failed"); break;
             }
         } else if (runner.running()) {

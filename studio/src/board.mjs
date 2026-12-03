@@ -27,11 +27,12 @@ const inputCells = cells('real-inputs', inputs, 'IN');
 const outputCells = cells('real-outputs', outputs, 'OUT');
 
 function buttons() {
-  const connected = ['idle', 'waiting', 'running'].includes(current);
+  const connected = ['idle', 'waiting', 'running', 'monitoring'].includes(current);
   $('board-connect').disabled = pending || !localBridge || connected || current === 'connecting';
   $('board-disconnect').disabled = pending || !(connected || current === 'connecting');
   $('board-stop').disabled = pending || !connected;
   $('board-wait').disabled = pending || current !== 'idle' || !confirmation.checked;
+  $('board-loop').disabled = $('board-wait').disabled;
 }
 
 function render(board) {
@@ -93,6 +94,7 @@ async function refresh() {
 for (const name of ['connect', 'disconnect', 'stop', 'wait']) {
   $(`board-${name}`).addEventListener('click', () => action(name));
 }
+$('board-loop').addEventListener('click', () => action('loop'));
 confirmation.addEventListener('change', buttons);
 buttons();
 if (localBridge) refresh();
