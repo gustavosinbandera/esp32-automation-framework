@@ -66,10 +66,12 @@ def monitor(port):
     waiting = False
     running = False
     last_status = status
+    samples = 1
+    event(samples=samples)
     try:
         while True:
             try:
-                command = commands.get(timeout=0.35)
+                command = commands.get(timeout=0.10)
             except queue.Empty:
                 command = ""
             if command is None or command == "disconnect":
@@ -89,9 +91,12 @@ def monitor(port):
                 if modern:
                     # STATUS may first receive the asynchronous expiry log while draining UART.
                     observed = parse_status(transact(port, "STATUS"))
-                    if observed and observed != last_status:
-                        event(**observed)
-                        last_status = observed
+                    if observed:
+                        samples += 1
+                        if observed != last_status:
+                            event(**observed)
+                            last_status = observed
+                        event(samples=samples)
                 if time.monotonic() >= deadline:
                     response = transact(port, "STOP")
                     running = False
@@ -109,9 +114,13 @@ def monitor(port):
                 status = {"inputs": int(match[1], 16), "outputs": None} if match else None
             if status is None:
                 raise RuntimeError(response)
+            samples += 1
+            if status["inputs"] != last_status["inputs"]:
+                event(log=f"Cambio de entradas: 0x{last_status['inputs']:02x} → 0x{status['inputs']:02x}")
             if status != last_status:
                 event(**status)
                 last_status = status
+            event(samples=samples)
             if waiting and status["inputs"] & 1:
                 waiting = False
                 # Mark it before sending so cleanup attempts STOP even after a lost reply.

@@ -36,7 +36,7 @@ function buttons() {
 
 function render(board) {
   current = board.state;
-  $('board-status').textContent = board.detail;
+  $('board-status').textContent = board.samples ? `${board.detail} · ${board.samples} lecturas recibidas` : board.detail;
   inputCells.forEach((value, index) => {
     const active = typeof board.inputs === 'number' ? Boolean(board.inputs & (1 << index)) : null;
     value.textContent = active === null ? '—' : active ? '0 · activa' : '1 · inactiva';

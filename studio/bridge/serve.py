@@ -38,7 +38,7 @@ class Bridge:
     def __init__(self):
         self.lock = Lock()
         self.process = None
-        self.state = {"state": "disconnected", "detail": "Placa desconectada.", "inputs": None, "outputs": None}
+        self.state = {"state": "disconnected", "detail": "Placa desconectada.", "inputs": None, "outputs": None, "samples": 0}
         self.log = deque(maxlen=100)
 
     def snapshot(self):
@@ -51,7 +51,7 @@ class Bridge:
                 raise ValueError("Ya hay una conexión en curso.")
             self.log.clear()
             self.state = {"state": "connecting", "detail": "Conectando con el USB de la Raspberry…",
-                          "inputs": None, "outputs": None}
+                          "inputs": None, "outputs": None, "samples": 0}
             try:
                 self.process = subprocess.Popen(ssh_command(), stdin=subprocess.PIPE,
                                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -78,7 +78,7 @@ class Bridge:
         with self.lock:
             if self.state["state"] != "error":
                 self.state.update(state="disconnected", detail="Se cerró la conexión serie.",
-                                  inputs=None, outputs=None)
+                                  inputs=None, outputs=None, samples=0)
             self.process = None
 
     def action(self, action):
