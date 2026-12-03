@@ -7,5 +7,5 @@ em++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I../runtime/include \
   --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node \
   -sEXPORTED_FUNCTIONS=_malloc,_free,_studio_load,_studio_error,_studio_step,_studio_duty \
   -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPU8 -o dist/simulator.mjs
-cp src/index.html src/studio.mjs src/board.mjs src/studio.css dist/
+cp src/index.html src/studio.mjs src/board.mjs src/diagram.mjs src/studio.css dist/
 cp ../ejemplos/secuencia-ciclica-8-salidas.json dist/

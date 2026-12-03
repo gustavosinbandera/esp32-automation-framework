@@ -24,3 +24,9 @@ En **Placa real**, pulsa **Conectar**. La consola muestra respuestas serie e ind
 Para la prueba supervisada, confirma las cargas seguras y pulsa **Esperar IN 1**. El puente espera hasta cinco minutos y envía `RUN` cuando detecta la entrada física activa. El firmware conserva su límite propio de ejecución. **STOP** cancela la espera o detiene la sesión de banco. Este panel controla el programa previamente guardado en el ESP32.
 
 **Ejemplo cíclico** carga el programa de ocho salidas disparado por un pulso. Pulsa **Ejecutar**, acciona y suelta **IN 1**. El ciclo termina a los 16 s desde el pulso. Otro pulso después del apagado inicia otro ciclo. En la placa real, **Iniciar bucle por pulsos** requiere el firmware con `LOOP` y que ese programa ya esté guardado en el ESP32.
+
+## Lienzo de bloques
+
+Arrastra un GPIO, un temporizador o un bucle desde la paleta. Conecta el puerto de salida de un bloque con el puerto de entrada del siguiente. Haz doble clic en un bloque, o pulsa su engranaje, para configurarlo. El campo **Nombre visible** acepta espacios y no cambia el ID que utiliza el firmware.
+
+El marco de bucle se puede mover con los bloques que contiene. Conecta su puerto de salida a las ramas que deben depender del ciclo. Los ajustes pull-up y pull-down del lienzo se simulan al liberar las entradas, y no se escriben en el firmware de GPS IO v1. El JSON exporta el programa ejecutable. Las posiciones y los nombres visibles quedan en la sesión del editor.

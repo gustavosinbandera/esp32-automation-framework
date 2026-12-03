@@ -10,8 +10,13 @@ bool supports_loop(const Program& program) {
         std::size_t node = program.outputs[i].node;
         while (program.nodes[node].op == Op::on_delay) node = program.nodes[node].first;
         const auto& window = program.nodes[node];
-        if (window.op != Op::pulse_window || program.nodes[window.first].op != Op::input)
-            return false;
+        if (window.op != Op::pulse_window) return false;
+        auto trigger_input = window.first;
+        while (program.nodes[trigger_input].op == Op::invert ||
+               program.nodes[trigger_input].op == Op::pulse_window) {
+            trigger_input = program.nodes[trigger_input].first;
+        }
+        if (program.nodes[trigger_input].op != Op::input) return false;
         if (trigger != max_nodes && trigger != node) return false;
         trigger = node;
     }

@@ -1,5 +1,6 @@
 import createSimulator from './simulator.mjs';
 import './board.mjs';
+import { createDiagram } from './diagram.mjs';
 
 const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();
@@ -43,11 +44,15 @@ let wasm;
 let dirty = false;
 let now = 0;
 let inputs = 0;
+let overridden = 0;
+let loadedBias = 0;
 let adc = 0;
 let frame;
 let previousFrame;
 let elapsed = 0;
 const outputCells = [];
+const inputButtons = [];
+const diagram = createDiagram({ getDraft: () => draft, change: () => { edited(); render(); }, tell });
 
 function tell(text, kind = 'ok') {
   $('feedback').textContent = text;
@@ -217,6 +222,7 @@ function render() {
   $('add-output').disabled = draft.outputs.length >= 8;
   renderNodes();
   renderOutputs();
+  diagram.render();
 }
 
 function draw() {
@@ -240,7 +246,11 @@ function pause() {
 function simulate(delta = 0) {
   if (!loaded) return;
   now += delta;
-  if (now > 0xffffffff || !wasm._studio_step(now, inputs, adc)) {
+  const logical = (inputs & overridden) | (loadedBias & ~overridden);
+  for (const [index, control] of inputButtons.entries()) {
+    control.setAttribute('aria-pressed', String(Boolean(logical & (1 << index))));
+  }
+  if (now > 0xffffffff || !wasm._studio_step(now, logical, adc)) {
     pause();
     controls(false);
     loaded = undefined;
@@ -265,8 +275,13 @@ function controls(enabled) {
   for (const id of ['play', 'step', 'step-long', 'reset-clock']) $(id).disabled = !enabled;
 }
 
-function activate(program) {
+function activate(program, biases = new Map()) {
   validate(JSON.stringify(program), program, true);
+  loadedBias = 0;
+  for (const [channel, bias] of biases) {
+    const isActiveLow = program.board.id === 'gps_io_v1' || channel === 1;
+    if ((bias === 'down') === isActiveLow) loadedBias |= 1 << (channel - 1);
+  }
   pause();
   loaded = structuredClone(program);
   now = 0;
@@ -310,21 +325,28 @@ $('add-output').addEventListener('click', () => {
   }
 });
 $('load').addEventListener('click', () => {
-  try { activate(draft); dirty = false; loadedLabel(); tell('Programa cargado.'); }
+  try {
+    const { program, biases } = diagram.compile();
+    activate(program, biases);
+    dirty = false;
+    loadedLabel();
+    tell('Programa cargado.');
+  }
   catch (error) { tell(error.message, 'error'); }
 });
 $('download').addEventListener('click', () => {
   try {
-    const pretty = JSON.stringify(draft, null, 2) + '\n';
-    const json = encoder.encode(pretty).length <= limit ? pretty : JSON.stringify(draft);
-    validate(json, draft);
+    const { program, ignoredExportBias } = diagram.compile();
+    const pretty = JSON.stringify(program, null, 2) + '\n';
+    const json = encoder.encode(pretty).length <= limit ? pretty : JSON.stringify(program);
+    validate(json, program);
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `${draft.board.id}-programa.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    tell('Programa exportado.');
+    tell(ignoredExportBias ? 'Programa exportado. Los ajustes de polarización son solo del simulador.' : 'Programa exportado.');
   } catch (error) { tell(error.message, 'error'); }
 });
 $('open-file').addEventListener('change', async (event) => {
@@ -353,8 +375,19 @@ $('step-long').addEventListener('click', () => {
   pause();
   for (let i = 0; i < 500 && loaded; i += tick) simulate(tick);
 });
+$('float-inputs').addEventListener('click', () => {
+  overridden = 0;
+  inputs = 0;
+  inputButtons.forEach((button) => button.setAttribute('aria-pressed', 'false'));
+  simulate();
+});
 $('reset-clock').addEventListener('click', () => {
-  try { activate(loaded); }
+  try {
+    validate(JSON.stringify(loaded), loaded, true);
+    pause();
+    now = 0;
+    simulate();
+  }
   catch (error) { tell(error.message, 'error'); }
 });
 $('play').addEventListener('click', () => {
@@ -369,11 +402,15 @@ for (let index = 0; index < channelCount; ++index) {
   input.textContent = `IN ${index + 1}`;
   input.setAttribute('aria-pressed', 'false');
   input.addEventListener('click', () => {
-    inputs ^= 1 << index;
-    input.setAttribute('aria-pressed', String(Boolean(inputs & (1 << index))));
+    const bit = 1 << index;
+    const current = overridden & bit ? inputs & bit : loadedBias & bit;
+    inputs = current ? inputs & ~bit : inputs | bit;
+    overridden |= bit;
+    input.setAttribute('aria-pressed', String(!current));
     simulate();
   });
   $('inputs').append(input);
+  inputButtons.push(input);
   const pair = document.createElement('div');
   pair.className = 'channel';
   const label = document.createElement('span');

@@ -21,13 +21,33 @@
   <main>
     <section class="workspace" aria-labelledby="workspace-title">
       <div class="heading">
-        <div><h2 id="workspace-title">Programa</h2><p>Configura los bloques y asigna sus resultados a las salidas.</p></div>
+        <div><h2 id="workspace-title">Programa</h2><p>Arrastra bloques al lienzo. Haz doble clic para configurarlos.</p></div>
         <label>Perfil<select id="board"><option value="gps_io_v1">GPS IO v1</option><option value="virtual_v1">Virtual v1</option></select></label>
       </div>
-      <div class="section-title"><h3>Bloques</h3><button id="add-node" type="button">Añadir bloque</button></div>
-      <div id="nodes" class="records"></div>
-      <div class="section-title"><h3>Asignaciones de salida</h3><button id="add-output" type="button">Añadir salida</button></div>
-      <div id="bindings" class="records"></div>
+      <div class="diagram-shell">
+        <aside id="palette" class="diagram-palette" aria-label="Paleta de bloques"></aside>
+        <div class="diagram-body">
+          <div class="diagram-toolbar"><strong>Diagrama de bloques</strong><span>Conecta un puerto de salida con uno de entrada.</span></div>
+          <div class="diagram-viewport" id="diagram-viewport">
+            <div id="diagram-stage" class="diagram-stage" aria-label="Área de trabajo"></div>
+          </div>
+        </div>
+      </div>
+      <details class="list-editor">
+        <summary>Editar como lista</summary>
+        <div class="section-title"><h3>Bloques</h3><button id="add-node" type="button">Añadir bloque</button></div>
+        <div id="nodes" class="records"></div>
+        <div class="section-title"><h3>Asignaciones de salida</h3><button id="add-output" type="button">Añadir salida</button></div>
+        <div id="bindings" class="records"></div>
+      </details>
+      <dialog id="block-dialog" class="block-dialog">
+        <form id="block-form">
+          <div class="dialog-heading"><h3 id="block-dialog-title">Configurar bloque</h3><button type="button" id="block-cancel">Cerrar</button></div>
+          <div id="block-fields"></div>
+          <p id="block-note"></p>
+          <div class="dialog-actions"><button type="button" id="block-remove">Quitar bloque</button><button type="submit" class="primary">Aplicar</button></div>
+        </form>
+      </dialog>
       <p id="feedback" role="status" aria-live="polite">Cargando el motor WebAssembly…</p>
       <button id="load" class="primary" type="button" disabled>Cargar en simulador</button>
     </section>
@@ -39,7 +59,7 @@
         <button id="step-long" type="button" disabled>+500 ms</button>
         <button id="reset-clock" type="button" disabled>Reiniciar</button>
       </div>
-      <h3>Entradas digitales</h3>
+      <div class="sim-input-heading"><h3>Entradas digitales</h3><button id="float-inputs" type="button">Liberar entradas</button></div>
       <div id="inputs" class="channels"></div>
       <label class="adc">ADC crudo <output id="adc-value" for="adc">0</output>
         <input id="adc" type="range" min="0" max="4095" value="0">
