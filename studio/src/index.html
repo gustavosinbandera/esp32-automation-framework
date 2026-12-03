@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Automation Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+  <script type="module" src="./studio.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Automation Studio</h1></div>
+    <div class="file-actions">
+      <button id="example" type="button">Ejemplo</button>
+      <label class="button" for="open-file">Importar JSON</label>
+      <input id="open-file" type="file" accept=".json,application/json">
+      <button id="download" type="button">Exportar JSON</button>
+    </div>
+  </header>
+  <main>
+    <section class="workspace" aria-labelledby="workspace-title">
+      <div class="heading">
+        <div><h2 id="workspace-title">Programa</h2><p>Configura los bloques y asigna sus resultados a las salidas.</p></div>
+        <label>Perfil<select id="board"><option value="gps_io_v1">GPS IO v1</option><option value="virtual_v1">Virtual v1</option></select></label>
+      </div>
+      <div class="section-title"><h3>Bloques</h3><button id="add-node" type="button">Añadir bloque</button></div>
+      <div id="nodes" class="records"></div>
+      <div class="section-title"><h3>Asignaciones de salida</h3><button id="add-output" type="button">Añadir salida</button></div>
+      <div id="bindings" class="records"></div>
+      <p id="feedback" role="status" aria-live="polite">Cargando el motor WebAssembly…</p>
+      <button id="load" class="primary" type="button" disabled>Cargar en simulador</button>
+    </section>
+    <section class="simulator" aria-labelledby="simulation-title">
+      <div class="heading"><div><h2 id="simulation-title">Simulador</h2><p id="loaded">Sin programa cargado</p></div><output id="clock">0 ms</output></div>
+      <div class="transport" aria-label="Control del tiempo virtual">
+        <button id="play" type="button" disabled>Ejecutar</button>
+        <button id="step" type="button" disabled>+10 ms</button>
+        <button id="step-long" type="button" disabled>+500 ms</button>
+        <button id="reset-clock" type="button" disabled>Reiniciar</button>
+      </div>
+      <h3>Entradas digitales</h3>
+      <div id="inputs" class="channels"></div>
+      <label class="adc">ADC crudo <output id="adc-value" for="adc">0</output>
+        <input id="adc" type="range" min="0" max="4095" value="0">
+      </label>
+      <h3>Salidas</h3>
+      <div id="outputs" class="channels"></div>
+    </section>
+  </main>
+</body>
+</html>

@@ -56,3 +56,7 @@ Se usa un directorio nuevo para que CMake genere la configuración con la tabla 
 4. Para accionar salidas en banco se necesita un programa de prueba supervisado que llame explícitamente a `arm()`. Medir PWM de 0, 50 y 100 % y parada en cada canal, registrar frecuencia y niveles, y terminar con todas las salidas apagadas. Guardar la evidencia con el SHA, la revisión de placa y el resultado observado por canal.
 
 [Arquitectura](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [Tareas](TASKS.md) · [Resultados](TEST_REPORT.md)
+
+## Editor web y simulador
+
+[Automation Studio](studio/README.md) permite editar el programa JSON v1 y simularlo en el navegador con el motor C++ compilado a WebAssembly.

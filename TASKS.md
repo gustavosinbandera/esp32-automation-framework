@@ -18,3 +18,6 @@ Consulta [resultados](TEST_REPORT.md) para el estado de las ejecuciones.
 - [ ] P3 — Verificar provisión y recuperación en banco, incluida interrupción de alimentación.
 - [x] P3 — Activación explícita y aplicación de consignas con ventana de ejecución supervisada.
 - [ ] P3 — Validar en banco el vencimiento de la ventana, STOP, pérdida de USB y fallos de E/S.
+
+- [x] Studio — Editor de bloques por formularios, importación/exportación JSON y simulación WASM.
+- [ ] Studio — Lienzo con conexiones visuales entre bloques y despliegue web.
