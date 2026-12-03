@@ -384,6 +384,28 @@ export function createDiagram({ getDraft, change, tell }) {
     stage.addEventListener(type, () => { drag = undefined; });
   }
 
+  function blockName(record) {
+    return record.kind === 'output' ? `OUT ${record.item.channel}` :
+      pref(record.key).caption || record.item.id;
+  }
+
+  function portName(record, ref) {
+    if (record.kind === 'pulse_window') return 'disparo';
+    if (ref === 'left') return 'entrada A';
+    if (ref === 'right') return 'entrada B';
+    return 'entrada';
+  }
+
+  function missingInput(record, ref) {
+    if (!record.item[ref]) {
+      return `${blockName(record)}: falta conectar el puerto de ${portName(record, ref)}.`;
+    }
+    if (!getDraft().nodes.some(({ id }) => id === record.item[ref])) {
+      return `${blockName(record)}: el origen «${record.item[ref]}» ya no existe. Vuelve a conectar el puerto de ${portName(record, ref)}.`;
+    }
+    return '';
+  }
+
   function port(record, ref) {
     const outgoing = ref === 'out';
     const name = record.item.id ?? `OUT ${record.item.channel}`;
@@ -405,7 +427,11 @@ export function createDiagram({ getDraft, change, tell }) {
     connector.dataset.port = ref;
     connector.title = label;
     if (outgoing) connector.setAttribute('aria-pressed', String(record.item.id === selected));
-    else if (record.item[ref]) connector.classList.add('wired');
+    else {
+      const problem = missingInput(record, ref);
+      connector.classList.add(problem ? 'missing-port' : 'wired');
+      if (problem) connector.title = problem;
+    }
     return connector;
   }
 
@@ -420,7 +446,7 @@ export function createDiagram({ getDraft, change, tell }) {
     header.className = 'block-head';
     const names = document.createElement('div');
     const title = document.createElement('strong');
-    title.textContent = kind === 'output' ? `OUT ${item.channel}` : pref(key).caption || item.id;
+    title.textContent = blockName(record);
     title.title = title.textContent;
     const descriptor = document.createElement('span');
     const profile = gpio[getDraft().board.id];
@@ -531,6 +557,16 @@ export function createDiagram({ getDraft, change, tell }) {
   dialog.setAttribute('aria-labelledby', 'block-dialog-title');
 
   function compile() {
+    for (const record of entries()) {
+      for (const ref of references[record.kind] ?? []) {
+        const error = missingInput(record, ref);
+        if (!error) continue;
+        const connector = drawings.get(record.key)?.querySelector(`[data-port=${ref}]`);
+        connector?.focus();
+        throw new Error(error);
+      }
+    }
+
     const draft = getDraft();
     const program = structuredClone(draft);
     const profile = program.board.id;

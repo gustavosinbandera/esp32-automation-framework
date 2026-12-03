@@ -110,3 +110,4 @@ button.signal-port.wired,button.signal-port[aria-pressed=true]{background:var(--
 #block-note:empty{display:none}
 #block-remove{color:#ffb8c0}
 @media(max-width:58rem){.simulator,.hardware{grid-column:1/-1}.diagram-shell{grid-template-columns:minmax(0,1fr)}.diagram-palette{grid-template-columns:repeat(2,minmax(0,1fr))}.diagram-palette h3{grid-column:1/-1}.tool-block{min-width:0}.diagram-viewport{min-height:21rem}}
+button.signal-port.missing-port{border-color:#ffb8c0}
