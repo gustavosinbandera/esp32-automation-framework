@@ -47,6 +47,12 @@ El programa en memoria se valida y copia al cargarlo. La versión 1 admite hasta
 
 Cada ciclo evalúa el valor observado en su muestra. Un reloj que retrocede o una cuenta ADC fuera de rango deja todas las consignas en cero y requiere una nueva carga. Un intento de carga inválido también invalida el programa anterior. El [formato JSON v1](PROGRAM_FORMAT.md) se valida y convierte en esa representación antes de cargarla. El motor sigue separado del transporte y la persistencia.
 
+## Persistencia y provisión
+
+`ProgramStore` valida el JSON contra el perfil y los modos antes de escribir un blob en NVS. Usa una partición dedicada de 64 KiB y deja a NVS la consistencia de la escritura. El arranque vuelve a validar el blob antes de preparar el programa en memoria. El almacenamiento puede fallar sin impedir que la aplicación arranque desarmada.
+
+La recepción serial es opcional y solo guarda programas. En esta fase, el bucle principal de servicio puede recibir y guardar una propuesta mientras las salidas permanecen desarmadas. Cuando se incorpore la ejecución física, la recepción y las escrituras a flash deberán quedar fuera de la tarea del motor.
+
 ## Procedencia auditada
 
 Origen privado `gustavosinbandera/esp32-gps-core` en commit `ed4abc072827c63ae1607a18f34ca7e372c90421`. Se adaptaron las constantes de `components/core_io/include/board_pins.hpp` y las convenciones de `components/core_io/core_io.cpp` para latch previo, polaridad, ADC e idle LEDC. Se cotejaron las redes de entradas, salidas y ADC con `hardware/esp32wroomgps.sch` mediante el test de pinout del origen. El gestor, las interfaces y el adaptador virtual son implementaciones nuevas. La migración está limitada a la lógica de E/S y al mapa de recursos descritos arriba.

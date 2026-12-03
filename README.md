@@ -36,6 +36,18 @@ IDF_COMPONENT_MANAGER=0 idf.py -C firmware -B "$PWD/firmware/build-pwm" \
 
 La primera configuración usa GPIO digital y la segunda selecciona PWM en los ocho canales. Cada binario inicia con las salidas desarmadas. La configuración PWM comparte un temporizador de 500 Hz. El puerto serie registra el arranque y los fallos.
 
+## Variante de provisión por USB serial
+
+Desde la raíz y con ESP-IDF v5.5.6 activado:
+
+```sh
+IDF_COMPONENT_MANAGER=0 idf.py -C firmware -B "$PWD/firmware/build-provision" \
+  -D SDKCONFIG="$PWD/firmware/build-provision/sdkconfig" \
+  -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.provision.defaults' build
+```
+
+Se usa un directorio nuevo para que CMake genere la configuración con la tabla de particiones actual. Si un clon conserva un `firmware/sdkconfig` anterior, usa también un directorio nuevo y un `SDKCONFIG` separado para la variante digital. La tabla añade la partición `programs` y conserva la ubicación de la aplicación. Para comprobar la persistencia en banco habrá que instalar la tabla nueva junto con la aplicación, previa autorización. El comando anterior solo compila. Consulta el [protocolo de provisión](PROGRAM_FORMAT.md#provisión-y-persistencia).
+
 ## Handoff a OpenCode
 
 1. Clonar `gustavosinbandera/esp32-automation-framework` con una cuenta autorizada y abrir OpenCode en el clon. Leer `AGENTS.md` y registrar `git rev-parse HEAD`.

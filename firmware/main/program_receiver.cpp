@@ -1,0 +1,86 @@
+#include "program_receiver.hpp"
+
+#include <array>
+#include <cstdio>
+#include <new>
+
+#include "driver/uart.h"
+
+namespace automation {
+namespace {
+
+constexpr auto console = UART_NUM_0;
+constexpr std::string_view prefix = "PUT ";
+constexpr auto maximum_line = prefix.size() + max_program_json_bytes + 1; // Optional CR.
+
+const char* section_name(JsonSection section) {
+    switch (section) {
+        case JsonSection::root: return "root";
+        case JsonSection::board: return "board";
+        case JsonSection::nodes: return "nodes";
+        case JsonSection::outputs: return "outputs";
+    }
+    return "root";
+}
+
+}  // namespace
+
+esp_err_t ProgramReceiver::begin() {
+    line_.reset(new (std::nothrow) char[maximum_line]);
+    if (!line_) return ESP_ERR_NO_MEM;
+    const auto status = uart_driver_install(console, 4096, 0, 0, nullptr, 0);
+    if (status != ESP_OK) line_.reset();
+    return status;
+}
+
+void ProgramReceiver::poll(const ProgramStore& store, const Profile& profile, const Modes& modes) {
+    if (!line_) return;
+    std::array<char, 128> chunk;
+    // At most 2048 bytes per poll. Use a small scratch buffer while validation runs.
+    for (unsigned batch = 0; batch < 16; ++batch) {
+        const int received = uart_read_bytes(console, chunk.data(), chunk.size(), 0);
+        if (received <= 0) return;
+        for (int i = 0; i < received; ++i) {
+            const char byte = chunk[static_cast<std::size_t>(i)];
+            if (byte == '\n' || byte == '\x18') {
+                if (byte == '\n') accept(store, profile, modes);
+                size_ = 0;
+                overflow_ = false;
+            } else if (size_ < maximum_line) {
+                line_[size_++] = byte;
+            } else {
+                overflow_ = true;
+            }
+        }
+    }
+}
+
+void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, const Modes& modes) {
+    if (overflow_) {
+        std::puts("PROGRAM ERR line_too_long");
+    } else {
+        std::string_view line(line_.get(), size_);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (line.empty()) return;
+        if (line.substr(0, prefix.size()) != prefix) {
+            std::puts("PROGRAM ERR unknown_command");
+        } else {
+            const auto result = store.save(line.substr(prefix.size()), profile, modes);
+            if (result.storage != ESP_OK) {
+                std::printf("PROGRAM ERR storage %s\n", esp_err_to_name(result.storage));
+            } else if (!result.validation) {
+                const auto error = result.validation;
+                std::printf("PROGRAM ERR json %u %s %u %.*s %u\n",
+                            static_cast<unsigned>(error.code), section_name(error.section),
+                            static_cast<unsigned>(error.index), static_cast<int>(error.field.size()),
+                            error.field.empty() ? "-" : error.field.data(),
+                            static_cast<unsigned>(error.offset));
+            } else {
+                std::puts("PROGRAM OK stored");
+            }
+        }
+    }
+    std::fflush(stdout);
+}
+
+}  // namespace automation

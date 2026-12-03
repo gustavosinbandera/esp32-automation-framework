@@ -7,4 +7,11 @@ menu "Automation framework"
             Bit 0 selects PWM for output 1, through bit 7 for output 8.
             All enabled PWM channels share the same frequency.
             Output mode selection leaves every output disarmed at startup.
+    config AUTOMATION_SERIAL_PROVISIONING
+        bool "Accept JSON programs over UART0"
+        depends on ESP_CONSOLE_UART_DEFAULT
+        default n
+        help
+            Enables PUT commands for trusted bench provisioning on the console UART.
+            Programs are validated and saved in NVS. Outputs remain disarmed.
 endmenu

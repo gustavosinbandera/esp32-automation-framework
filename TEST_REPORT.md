@@ -62,3 +62,14 @@ En este avance se pospusieron las pruebas físicas. El ciclo del motor se verifi
 En macOS arm64, CTest aprobó 8/8 suites con AppleClang y ASan/UBSan y 8/8 con Emscripten 7.0.1 y Node 24.19.0. La prueba del programa GPS sobre E/S virtual verificó la salida 2 inactiva a los 499 ms, activa a los 500 ms e inactiva al liberar la entrada. También se probó un grafo PWM con umbral ADC y se verificaron rechazos de placa incompatible, sintaxis o campos inválidos, IDs duplicados, referencias ausentes, ciclos y conflictos de salida. El destino se conservó al rechazar documentos.
 
 El cargador compiló con ESP-IDF v5.5.6 en las configuraciones digital y PWM. La prueba se limitó a compilación y simulación. No se grabó hardware ni se activaron salidas físicas.
+
+## P3 — provisión serial y persistencia
+
+Compilación local con ESP-IDF v5.5.6 y configuraciones nuevas. Compilaron la variante digital con recepción serial deshabilitada y la variante PWM con recepción serial habilitada. Se inspeccionó la tabla de particiones generada. La aplicación sigue en `0x10000` y la partición NVS `programs` ocupa 64 KiB desde `0x110000`.
+
+| Configuración | SHA-256 de la aplicación |
+| --- | --- |
+| Digital, provisión deshabilitada | `9e36f72588a4c732dd6208f1221551f993cc6fca63c4bb441c2c5618909eaf9b` |
+| PWM, provisión habilitada | `54949ef1dc199f2b142104ec822ac20fb5ad3b218448ee85ff11129b3520f60d` |
+
+Las pruebas de funcionamiento por UART, persistencia tras reinicio y recuperación tras un corte quedan pendientes. En este avance solo se compiló el firmware y se inspeccionaron sus archivos generados.

@@ -14,4 +14,6 @@
 Consulta [resultados](TEST_REPORT.md) para el estado de las ejecuciones.
 
 - [x] P3 — Formato JSON v1 y carga validada con orden topológico, diagnóstico y pruebas host/WASM.
-- [ ] P3 — Recepción, persistencia y activación supervisada de programas en el dispositivo.
+- [x] P3 — Recepción opcional por UART0, persistencia NVS y recuperación desarmada.
+- [ ] P3 — Verificar provisión y recuperación en banco, incluida interrupción de alimentación.
+- [ ] P3 — Activación explícita de programas y aplicación supervisada de consignas físicas.

@@ -35,4 +35,17 @@ El documento admite hasta 16 KiB, 128 nodos y ocho salidas. Los IDs distinguen m
 2. Si la validación termina correctamente, llama a `Engine::load(candidate, profile, modes)` con el mismo perfil y modos. La selección de programa y el armado de E/S son decisiones separadas del propietario.
 3. Para simular un programa GPS, valida contra `gps_io_v1` y usa la HAL virtual para suministrar las entradas lógicas y aplicar las consignas en memoria.
 
-El cargador reserva memoria temporal durante la validación. La liberación ocurre al devolver el resultado. Los pasos del motor no asignan memoria dinámica. La tarea de arranque ESP32 todavía no recibe archivos ni activa un programa. Persistencia, transporte y editor quedan para las siguientes entregas.
+El cargador reserva memoria temporal durante la validación. La liberación ocurre al devolver el resultado. Los pasos del motor no asignan memoria dinámica. El ESP32 puede recibir y guardar el documento si se habilita la provisión por UART0. Al arrancar revalida el programa guardado y lo prepara en memoria con las salidas desarmadas. La ejecución física y el editor quedan para las siguientes entregas.
+
+## Provisión y persistencia
+
+La imagen habitual deja deshabilitada la recepción de programas. La variante de provisión se habilita con `sdkconfig.provision.defaults` y está pensada para acceso físico de confianza. Usa UART0 a la velocidad de la consola (115200 baud por defecto). Envía un byte de cancelación `0x18` para descartar una trama parcial, luego `PUT `, el JSON compacto en una sola línea y un salto LF. También se admite CRLF. Espera una respuesta antes de enviar otro documento.
+
+| Respuesta | Significado |
+| --- | --- |
+| `PROGRAM OK stored` | El JSON se validó y NVS aceptó el guardado. |
+| `PROGRAM ERR json …` | El documento se rechazó. La respuesta incluye el código del cargador y la ubicación. |
+| `PROGRAM ERR storage …` | NVS reportó un problema de acceso o escritura. |
+| `PROGRAM ERR line_too_long`, `PROGRAM ERR unknown_command` | La trama excedió el límite o el comando era inválido. |
+
+El almacenamiento usa un blob en la partición NVS dedicada `programs`. Una propuesta rechazada por el validador no escribe en flash. Si la partición no existe, no se puede abrir o devuelve datos inválidos, el arranque informa el problema y sigue desarmado. El firmware no borra la partición para recuperarse. Guardar un documento prepara su recuperación en el siguiente arranque y no arma las salidas.
