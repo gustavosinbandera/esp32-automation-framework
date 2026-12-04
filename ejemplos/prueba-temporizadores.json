@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "board": { "id": "gps_io_v1", "profile_version": 1 },
+  "nodes": [
+    { "id": "Inicio", "op": "input", "channel": 1 },
+    { "id": "Reinicio", "op": "input", "channel": 2 },
+    { "id": "Ciclo", "op": "pulse_window", "source": "Inicio", "ms": 6000, "iterations": 3 },
+    { "id": "Transcurrido", "op": "elapsed_timer", "source": "Ciclo", "reset": "Reinicio", "ms": 1600, "auto_reset": true },
+    { "id": "Umbral_700", "op": "cycle_compare", "source": "Transcurrido", "metric": "elapsed_ms", "comparison": "gte", "target": 700 },
+    { "id": "Segunda_vuelta", "op": "cycle_compare", "source": "Ciclo", "metric": "iteration", "comparison": "eq", "target": 1 },
+    { "id": "Retardo", "op": "on_delay", "source": "Ciclo", "ms": 1000 }
+  ],
+  "outputs": [
+    { "channel": 1, "mode": "digital", "source": "Transcurrido" },
+    { "channel": 2, "mode": "digital", "source": "Umbral_700" },
+    { "channel": 3, "mode": "digital", "source": "Segunda_vuelta" },
+    { "channel": 4, "mode": "digital", "source": "Retardo" }
+  ]
+}

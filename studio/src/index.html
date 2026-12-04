@@ -4,90 +4,111 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Automation Studio</title>
-  <link rel="stylesheet" href="./studio.css">
-  <script type="module" src="./studio.mjs"></script>
+  <link rel="stylesheet" href="./studio.css?v=curvas">
+  <script type="module" src="./studio.mjs?v=curvas"></script>
 </head>
 <body>
   <header class="top">
     <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Automation Studio</h1></div>
-    <div class="file-actions">
-      <button id="example" type="button">Ejemplo</button>
-      <button id="cycle-example" type="button">Ejemplo cíclico</button>
-      <label class="button" for="open-file">Importar JSON</label>
-      <input id="open-file" type="file" accept=".json,application/json">
-      <button id="download" type="button">Exportar JSON</button>
-    </div>
   </header>
-  <main>
-    <section class="workspace" aria-labelledby="workspace-title">
-      <div class="heading">
-        <div><h2 id="workspace-title">Programa</h2><p>Arrastra bloques al lienzo. Haz doble clic para configurarlos.</p></div>
-        <label>Perfil<select id="board"><option value="gps_io_v1">GPS IO v1</option><option value="virtual_v1">Virtual v1</option></select></label>
+  <nav class="menu-bar" aria-label="Menú principal">
+    <details class="app-menu">
+      <summary>Archivo</summary>
+      <div class="menu-items">
+        <button id="import-json" type="button">Importar JSON…</button>
+        <input id="open-file" type="file" accept=".json,application/json">
+        <button id="download" type="button">Exportar JSON…</button>
+        <button id="example" type="button">Ejemplo simple</button>
+        <button id="cycle-example" type="button">Ejemplo cíclico</button>
+        <button id="timing-example" type="button">Prueba de temporizadores</button>
       </div>
+    </details>
+    <details class="app-menu">
+      <summary>Diagrama</summary>
+      <div class="menu-items">
+        <label>Perfil<select id="board"><option value="gps_io_v1">GPS IO v1</option><option value="virtual_v1">Virtual v1</option></select></label>
+        <button id="reorder" type="button">Ordenar bloques</button>
+        <button id="show-list" type="button">Editar como lista…</button>
+      </div>
+    </details>
+    <details class="app-menu">
+      <summary>ESP32</summary>
+      <div class="menu-items menu-device">
+        <label for="board-port">Puerto serie</label>
+        <select id="board-port"><option value="">Selecciona un puerto</option></select>
+        <button id="board-scan" type="button">Actualizar puertos</button>
+        <button id="board-connect" type="button">Conectar</button>
+        <button id="board-disconnect" type="button" disabled>Desconectar</button>
+        <p id="board-ports-status" role="status"></p>
+        <label class="confirmation"><input id="bench-confirm" type="checkbox"> Cargas de banco seguras</label>
+      </div>
+    </details>
+    <details class="app-menu">
+      <summary>Ver</summary>
+      <div class="menu-items">
+        <button id="show-console" type="button">Consola serie…</button>
+      </div>
+    </details>
+  </nav>
+  <main>
+    <section class="workspace" aria-label="Área de trabajo">
       <div class="diagram-shell">
         <aside id="palette" class="diagram-palette" aria-label="Paleta de bloques"></aside>
         <div class="diagram-body">
-          <div class="diagram-toolbar"><strong>Diagrama de bloques</strong><span>Conecta un puerto de salida con uno de entrada.</span></div>
+          <div class="diagram-toolbar">
+            <div class="transport" aria-label="Simulación">
+              <button id="play" class="primary" type="button" disabled>Simular</button>
+              <button id="reset-clock" type="button" disabled>Reiniciar</button>
+              <output id="clock">0 ms</output>
+            </div>
+            <div class="transport" aria-label="Controles del ESP32">
+              <label class="confirmation" title="Se guarda con el programa en el ESP32."><input id="board-standalone" type="checkbox"> Ejecutar al encender</label>
+              <button id="board-store" type="button" disabled>Grabar en ESP32</button>
+              <button id="board-run" type="button" title="Conecta la placa y confirma las cargas de banco en el menú ESP32." disabled>Ejecutar en ESP32</button>
+              <button id="board-stop" type="button" disabled>Detener ESP32</button>
+            </div>
+            <label class="view-mode">Señales
+              <select id="signal-mode"><option value="simulation">Simulación</option><option value="device">ESP32 en vivo</option></select>
+            </label>
+          </div>
           <div class="diagram-viewport" id="diagram-viewport">
             <div id="diagram-stage" class="diagram-stage" aria-label="Área de trabajo"></div>
           </div>
         </div>
       </div>
-      <details class="list-editor">
-        <summary>Editar como lista</summary>
+      <div class="execution-inputs">
+        <label class="adc">ADC de prueba <output id="adc-value" for="adc">0</output>
+          <input id="adc" type="range" min="0" max="4095" value="0">
+        </label>
+      </div>
+      <dialog id="list-editor" class="block-dialog">
+        <div class="dialog-heading"><h3>Editar como lista</h3><form method="dialog"><button>Cerrar</button></form></div>
         <div class="section-title"><h3>Bloques</h3><button id="add-node" type="button">Añadir bloque</button></div>
         <div id="nodes" class="records"></div>
         <div class="section-title"><h3>Asignaciones de salida</h3><button id="add-output" type="button">Añadir salida</button></div>
         <div id="bindings" class="records"></div>
-      </details>
+      </dialog>
       <dialog id="block-dialog" class="block-dialog">
         <form id="block-form">
           <div class="dialog-heading"><h3 id="block-dialog-title">Configurar bloque</h3><button type="button" id="block-cancel">Cerrar</button></div>
+          <div id="block-preview" hidden></div>
           <div id="block-fields"></div>
           <p id="block-note"></p>
           <div class="dialog-actions"><button type="button" id="block-remove">Quitar bloque</button><button type="submit" class="primary">Aplicar</button></div>
         </form>
       </dialog>
-      <p id="feedback" role="status" aria-live="polite">Cargando el motor WebAssembly…</p>
-      <button id="load" class="primary" type="button" disabled>Cargar en simulador</button>
-    </section>
-    <section class="simulator" aria-labelledby="simulation-title">
-      <div class="heading"><div><h2 id="simulation-title">Simulador</h2><p id="loaded">Sin programa cargado</p></div><output id="clock">0 ms</output></div>
-      <div class="transport" aria-label="Control del tiempo virtual">
-        <button id="play" type="button" disabled>Ejecutar</button>
-        <button id="step" type="button" disabled>+10 ms</button>
-        <button id="step-long" type="button" disabled>+500 ms</button>
-        <button id="reset-clock" type="button" disabled>Reiniciar</button>
+      <dialog id="component-help" class="block-dialog" aria-labelledby="component-help-title">
+        <div class="dialog-heading"><h3 id="component-help-title"></h3><form method="dialog"><button>Cerrar</button></form></div>
+        <div id="component-help-content"></div>
+      </dialog>
+      <div class="status-bar">
+        <p id="feedback" role="status" aria-live="polite">Cargando el motor WebAssembly…</p>
+        <p id="board-status" role="status">Placa desconectada.</p>
       </div>
-      <div class="sim-input-heading"><h3>Entradas digitales</h3><button id="float-inputs" type="button">Liberar entradas</button></div>
-      <div id="inputs" class="channels"></div>
-      <label class="adc">ADC crudo <output id="adc-value" for="adc">0</output>
-        <input id="adc" type="range" min="0" max="4095" value="0">
-      </label>
-      <h3>Salidas</h3>
-      <div id="outputs" class="channels"></div>
-    </section>
-    <section class="hardware" aria-labelledby="hardware-title">
-      <div class="heading">
-        <div><h2 id="hardware-title">Placa real</h2><p id="board-status" role="status">Placa desconectada.</p></div>
-        <div class="transport hardware-tools">
-          <button id="board-connect" type="button">Conectar</button>
-          <button id="board-disconnect" type="button" disabled>Desconectar</button>
-          <button id="board-stop" type="button" disabled>STOP</button>
-        </div>
-      </div>
-      <div class="hardware-control">
-        <p>Ejecuta el programa ya guardado en el ESP32 cuando se active la entrada física IN 1.</p>
-        <label class="confirmation"><input id="bench-confirm" type="checkbox"> La placa está en el banco y las cargas son seguras.</label>
-        <button id="board-wait" type="button" disabled>Esperar IN 1</button>
-        <button id="board-loop" type="button" disabled>Iniciar bucle por pulsos</button>
-      </div>
-      <div class="gpio-grid">
-        <div><h3>Entradas · nivel leído</h3><div id="real-inputs" class="channels"></div></div>
-        <div><h3>Salidas · valor ordenado</h3><div id="real-outputs" class="channels"></div></div>
-      </div>
-      <h3>Consola serie USB</h3>
-      <pre id="serial-console" tabindex="0" aria-label="Consola serie">La consola mostrará los mensajes de la Raspberry y del ESP32 al conectar.</pre>
+      <dialog id="console-dialog" class="block-dialog">
+        <div class="dialog-heading"><h3>Consola serie</h3><form method="dialog"><button>Cerrar</button></form></div>
+        <pre id="serial-console" tabindex="0" aria-label="Consola serie">Conecta el ESP32 para ver los mensajes.</pre>
+      </dialog>
     </section>
   </main>
 </body>

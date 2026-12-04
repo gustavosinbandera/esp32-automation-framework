@@ -15,15 +15,15 @@ struct Token {
     std::string_view view() const { return {chars.data(), size}; }
 };
 
-constexpr std::array<std::string_view, 17> keys{
+constexpr std::array<std::string_view, 23> keys{
     "schema_version", "board", "nodes", "outputs", "id", "profile_version",
     "op", "channel", "value", "threshold_raw", "source", "left", "right", "ms",
-    "mode", "duty_pct", ""
+    "mode", "duty_pct", "iterations", "metric", "comparison", "target", "reset", "auto_reset", ""
 };
 enum Key {
     version_key, board_key, nodes_key, outputs_key, id_key, profile_key, op_key, channel_key,
     value_key, threshold_key, source_key, left_key, right_key, ms_key, mode_key, duty_key,
-    unknown_key
+    iterations_key, metric_key, comparison_key, target_key, reset_key, auto_reset_key, unknown_key
 };
 constexpr unsigned bit(Key key) { return 1U << key; }
 
@@ -177,11 +177,12 @@ private:
         return true;
     }
 
-    bool bounded(std::uint8_t& result, unsigned minimum, unsigned maximum) {
+    template <typename Integer>
+    bool bounded(Integer& result, unsigned minimum, unsigned maximum) {
         std::uint32_t value = 0;
         if (!uint_value(value)) return false;
         if (value < minimum || value > maximum) return fail(JsonCode::invalid_value);
-        result = static_cast<std::uint8_t>(value);
+        result = static_cast<Integer>(value);
         return true;
     }
 
@@ -273,24 +274,34 @@ private:
     bool nodes() {
         constexpr auto required = bit(id_key) | bit(op_key);
         constexpr auto allowed = required | bit(channel_key) | bit(value_key) | bit(threshold_key) |
-                                 bit(source_key) | bit(left_key) | bit(right_key) | bit(ms_key);
+                                 bit(source_key) | bit(left_key) | bit(right_key) | bit(ms_key) | bit(iterations_key) |
+                                 bit(metric_key) | bit(comparison_key) | bit(target_key) | bit(reset_key) | bit(auto_reset_key);
         return array(JsonSection::nodes, work_.program.node_count, max_nodes, [&](std::size_t i) {
             auto& spec = work_.nodes[i];
             // Keep fields with shared storage separate until the operation and shape are known.
             Token source;
-            std::uint32_t value = 0, threshold = 0, duration = 0;
+            std::uint32_t value = 0, threshold = 0, duration = 0, auto_reset = 0;
             unsigned seen = 0;
             if (!object(required, allowed, [&](Key key) {
                 switch (key) {
                     case id_key: return id(spec.id);
                     case source_key: return id(source);
                     case left_key: return id(spec.left);
+                    case reset_key: return id(spec.right);
+                    case auto_reset_key: return boolean(auto_reset);
                     case right_key: return id(spec.right);
                     case channel_key: return bounded(spec.node.first, 1, channels);
                     case value_key: return boolean(value);
                     case threshold_key:
                         return uint_value(threshold) &&
                                (threshold <= 4095 || fail(JsonCode::invalid_value));
+                    case metric_key:
+                        return named(spec.node.metric, std::array<std::string_view, 2>{"iteration", "elapsed_ms"});
+                    case comparison_key:
+                        return named(spec.node.comparison, std::array<std::string_view, 3>{"eq", "gte", "lt"});
+                    case target_key: return uint_value(spec.node.parameter);
+                    case iterations_key:
+                        return bounded(spec.node.iterations, 1, max_loop_iterations);
                     case ms_key: return uint_value(duration);
                     case op_key: return operation(spec.node.op);
                     default: return false;
@@ -307,6 +318,17 @@ private:
                     shape |= bit(source_key); spec.left = source; break;
                 case Op::all:
                 case Op::any: shape |= bit(left_key) | bit(right_key); break;
+                case Op::elapsed_timer:
+                    shape |= bit(source_key) | bit(ms_key);
+                    spec.left = source;
+                    spec.node.parameter = duration;
+                    spec.node.second = no_reset_input;
+                    spec.node.auto_reset = auto_reset != 0;
+                    break;
+                case Op::cycle_compare:
+                    shape |= bit(source_key) | bit(metric_key) | bit(comparison_key) | bit(target_key);
+                    spec.left = source;
+                    break;
                 case Op::on_delay:
                 case Op::pulse_window:
                     shape |= bit(source_key) | bit(ms_key);
@@ -314,7 +336,9 @@ private:
                     spec.node.parameter = duration;
                     break;
             }
-            if (!presence(seen, shape, shape)) return false;
+            const unsigned optional = spec.node.op == Op::pulse_window ? bit(iterations_key)
+                : spec.node.op == Op::elapsed_timer ? bit(reset_key) | bit(auto_reset_key) : 0;
+            if (!presence(seen, shape, shape | optional)) return false;
             if (spec.node.op == Op::pulse_window &&
                 (duration == 0 || duration > max_pulse_window_ms)) {
                 field_ = keys[ms_key];
@@ -324,15 +348,13 @@ private:
         });
     }
 
-    bool operation(Op& op) {
+    template <typename Enum, std::size_t Size>
+    bool named(Enum& result, const std::array<std::string_view, Size>& names) {
         Token value;
         if (!string(value)) return false;
-        constexpr std::array<std::string_view, 8> names{
-            "literal", "input", "adc_at_least", "invert", "all", "any", "on_delay", "pulse_window"
-        };
         for (unsigned i = 0; i < names.size(); ++i) {
             if (names[i] == value.view()) {
-                op = static_cast<Op>(i);
+                result = static_cast<Enum>(i);
                 return true;
             }
         }
@@ -374,6 +396,12 @@ private:
         return max_nodes;
     }
 
+    bool operation(Op& op) {
+        return named(op, std::array<std::string_view, 10>{
+            "literal", "input", "adc_at_least", "invert", "all", "any", "on_delay", "pulse_window", "cycle_compare", "elapsed_timer"
+        });
+    }
+
     bool reference(const Token& token, std::uint8_t& index, Key key) {
         const auto found = find(token.view());
         field_ = keys[key];
@@ -394,9 +422,14 @@ private:
         for (index_ = 0; index_ < count; ++index_) {
             auto& spec = work_.nodes[index_];
             const bool binary = spec.right.size != 0;
-            if (spec.left.size && !reference(spec.left, spec.node.first, binary ? left_key : source_key))
+            const bool elapsed = spec.node.op == Op::elapsed_timer;
+            if (spec.left.size && !reference(spec.left, spec.node.first, binary && !elapsed ? left_key : source_key))
                 return false;
-            if (binary && !reference(spec.right, spec.node.second, right_key)) return false;
+            if (spec.node.op == Op::cycle_compare &&
+                work_.nodes[spec.node.first].node.op != Op::pulse_window &&
+                (work_.nodes[spec.node.first].node.op != Op::elapsed_timer || spec.node.metric != CycleMetric::elapsed_ms))
+                return fail(JsonCode::invalid_value);
+            if (binary && !reference(spec.right, spec.node.second, elapsed ? reset_key : right_key)) return false;
         }
 
         // Stable topological sort. Scan the bounded graph until every dependency is emitted.

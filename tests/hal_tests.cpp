@@ -494,6 +494,28 @@ void pulse_loop() {
     CHECK(hal.levels()[7]);
     CHECK(runner.tick(ProgramRunner::loop_lease_ms) == RunStatus::expired);
     CHECK(!hal.levels()[0] && !hal.levels()[7] && io.state() == State::disarmed);
+
+    CHECK(runner.stage(unsafe));
+    CHECK(runner.start_standalone(0) == RunStatus::unsuitable_loop);
+    CHECK(io.state() == State::disarmed);
+    CHECK(runner.stage(program));
+    CHECK(runner.start_standalone(0) == RunStatus::running && runner.standalone());
+    sample(0, true);
+    const auto after_lease = ProgramRunner::loop_lease_ms + 1000;
+    sample(after_lease, true);
+    CHECK(!hal.levels()[0] && !hal.levels()[7]);
+    sample(after_lease + 10, false);
+    sample(after_lease + 20, true);
+    CHECK(hal.levels()[0]);
+    sample(after_lease + 30, false);
+    sample(after_lease + 2020, false);
+    CHECK(hal.levels()[7]);
+    sample(after_lease + 16020, false);
+    CHECK(!hal.levels()[0] && !hal.levels()[7]);
+    sample(after_lease + 17000, true);
+    CHECK(hal.levels()[0]);
+    CHECK(runner.stop() == RunStatus::stopped && !runner.standalone());
+    CHECK(!hal.levels()[0] && !hal.levels()[7] && io.state() == State::disarmed);
 }
 
 }  // namespace

@@ -1,14 +1,15 @@
 #include "automation/program_runner.hpp"
 
 namespace automation {
-namespace {
 
 bool supports_loop(const Program& program) {
     if (program.output_count == 0) return false;
     std::size_t trigger = max_nodes;
     for (std::size_t i = 0; i < program.output_count; ++i) {
         std::size_t node = program.outputs[i].node;
-        while (program.nodes[node].op == Op::on_delay) node = program.nodes[node].first;
+        while (program.nodes[node].op == Op::on_delay || program.nodes[node].op == Op::cycle_compare ||
+               program.nodes[node].op == Op::elapsed_timer)
+            node = program.nodes[node].first;
         const auto& window = program.nodes[node];
         if (window.op != Op::pulse_window) return false;
         auto trigger_input = window.first;
@@ -23,17 +24,24 @@ bool supports_loop(const Program& program) {
     return true;
 }
 
-}  // namespace
-
-bool ProgramRunner::stage(const Program& program) {
+bool ProgramRunner::stage(const Program& program, std::uint32_t fingerprint) {
     if (running_ || faulted_ || validate(program, profile_, modes_) != EngineStatus::ok)
         return false;
     program_ = program;
+    fingerprint_ = fingerprint;
     staged_ = true;
     return true;
 }
 
 RunStatus ProgramRunner::start(std::uint64_t now_ms, bool loop) {
+    return start_impl(now_ms, loop, false);
+}
+
+RunStatus ProgramRunner::start_standalone(std::uint64_t now_ms) {
+    return start_impl(now_ms, true, true);
+}
+
+RunStatus ProgramRunner::start_impl(std::uint64_t now_ms, bool loop, bool standalone) {
     if (running_) return RunStatus::busy;
     if (faulted_ || io_.state() != State::disarmed) return RunStatus::fault;
     if (!staged_) return RunStatus::no_program;
@@ -45,7 +53,9 @@ RunStatus ProgramRunner::start(std::uint64_t now_ms, bool loop) {
     started_ms_ = now_ms;
     last_ms_ = now_ms;
     applied_ = {};
+    signals_.fill(false);
     last_inputs_ = 0;
+    standalone_ = standalone;
     running_ = true;
     return RunStatus::running;
 }
@@ -53,7 +63,7 @@ RunStatus ProgramRunner::start(std::uint64_t now_ms, bool loop) {
 RunStatus ProgramRunner::tick(std::uint64_t now_ms) {
     if (!running_) return RunStatus::idle;
     if (now_ms < last_ms_) return finish(RunStatus::fault);
-    if (now_ms - started_ms_ >= duration_ms_) return finish(RunStatus::expired);
+    if (!standalone_ && now_ms - started_ms_ >= duration_ms_) return finish(RunStatus::expired);
     last_ms_ = now_ms;
 
     Sample sample{now_ms, {}, 0};
@@ -65,7 +75,7 @@ RunStatus ProgramRunner::tick(std::uint64_t now_ms) {
     if (io_.analog(sample.adc_raw) != Status::ok) return finish(RunStatus::fault);
 
     Outputs requested;
-    if (engine_.step(sample, requested) != EngineStatus::ok) return finish(RunStatus::fault);
+    if (engine_.step(sample, requested, &signals_) != EngineStatus::ok) return finish(RunStatus::fault);
     // Apply reductions before increases so a handover turns the old channel down first.
     for (const bool reduce : {true, false}) {
         for (std::size_t i = 0; i < channels; ++i) {

@@ -35,13 +35,15 @@ extern "C" void app_main() {
     static ProgramStore store;
     static ProgramRunner runner(io, gps_io_v1, modes);
     const auto storage = store.begin();
+    bool standalone = false;
     if (storage == ESP_OK) {
         static Program program;
         const auto restored = store.load(gps_io_v1, modes, program);
         if (restored.storage == ESP_ERR_NVS_NOT_FOUND) {
             ESP_LOGI(tag, "No stored program");
         } else if (restored.storage == ESP_OK && restored.validation &&
-                   runner.stage(program)) {
+                   runner.stage(program, restored.fingerprint)) {
+            standalone = restored.standalone;
             ESP_LOGI(tag, "Stored program staged, outputs disarmed");
         } else {
             ESP_LOGW(tag, "Stored program rejected (%s, JSON %u)",
@@ -59,6 +61,12 @@ extern "C" void app_main() {
         else ESP_LOGW(tag, "Serial provisioning unavailable: %s", esp_err_to_name(status));
     }
 #endif
+
+    if (standalone) {
+        const auto run = runner.start_standalone(static_cast<std::uint64_t>(esp_timer_get_time() / 1000));
+        if (run == RunStatus::running) ESP_LOGI(tag, "Standalone mode, waiting for a new input pulse");
+        else ESP_LOGW(tag, "Standalone program not started (%d)", static_cast<int>(run));
+    }
 
     constexpr TickType_t period = pdMS_TO_TICKS(10) > 0 ? pdMS_TO_TICKS(10) : 1;
     TickType_t tick = xTaskGetTickCount();

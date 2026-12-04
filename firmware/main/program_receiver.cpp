@@ -12,7 +12,8 @@ namespace {
 
 constexpr auto console = UART_NUM_0;
 constexpr std::string_view prefix = "PUT ";
-constexpr auto maximum_line = prefix.size() + max_program_json_bytes + 1; // Optional CR.
+constexpr std::string_view standalone_prefix = "AUTO ";
+constexpr auto maximum_line = prefix.size() + standalone_prefix.size() + max_program_json_bytes + 1; // Optional CR.
 
 const char* section_name(JsonSection section) {
     switch (section) {
@@ -69,7 +70,7 @@ void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, 
         std::string_view line(line_.get(), size_);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         if (line.empty()) return;
-        if (line == "STATUS" || line == "INPUTS") {
+        if (line == "STATUS" || line == "STATUS TRACE" || line == "INPUTS") {
             std::uint8_t mask = 0;
             if (!runner.inspect_inputs(mask)) {
                 std::puts("PROGRAM ERR inputs_unavailable");
@@ -77,10 +78,29 @@ void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, 
                 std::printf("PROGRAM OK inputs 0x%02x\n", static_cast<unsigned>(mask));
             } else {
                 const auto& duty = runner.applied().duty;
-                std::printf("PROGRAM OK status %s 0x%02x %u,%u,%u,%u,%u,%u,%u,%u\n",
+                std::printf("PROGRAM OK status %s 0x%02x %u,%u,%u,%u,%u,%u,%u,%u",
+                            runner.standalone() && line == "STATUS TRACE" ? "standalone" :
                             runner.running() ? "running" : "disarmed",
                             static_cast<unsigned>(mask), duty[0], duty[1], duty[2], duty[3],
                             duty[4], duty[5], duty[6], duty[7]);
+                if (line == "STATUS TRACE") {
+                    std::printf(" trace %08x ", static_cast<unsigned>(runner.fingerprint()));
+                    const auto count = runner.trace_size();
+                    if (count == 0) std::putchar('-');
+                    for (std::size_t index = 0; index < count; ++index) {
+                        std::putchar(runner.node_active(index) ? '1' : '0');
+                    }
+                    for (std::size_t index = 0; index < count; ++index) {
+                        const auto remaining = runner.delay_remaining_ms(index);
+                        if (remaining) std::printf(" %u:%u", static_cast<unsigned>(index),
+                                                   static_cast<unsigned>(remaining));
+                    }
+                    for (std::size_t index = 0; index < count; ++index) {
+                        const auto iteration = runner.loop_iteration(index);
+                        if (iteration >= 0) std::printf(" i%u:%d", static_cast<unsigned>(index), iteration);
+                    }
+                }
+                std::putchar('\n');
             }
         } else if (line == "STOP") {
             const auto status = runner.stop();
@@ -103,8 +123,13 @@ void ProgramReceiver::accept(const ProgramStore& store, const Profile& profile, 
         } else if (line.substr(0, prefix.size()) != prefix) {
             std::puts("PROGRAM ERR unknown_command");
         } else {
-            const auto result = store.save(line.substr(prefix.size()), profile, modes);
-            if (result.storage != ESP_OK) {
+            auto json = line.substr(prefix.size());
+            const bool standalone = json.substr(0, standalone_prefix.size()) == standalone_prefix;
+            if (standalone) json.remove_prefix(standalone_prefix.size());
+            const auto result = store.save(json, profile, modes, standalone);
+            if (result.storage == ESP_ERR_NOT_SUPPORTED) {
+                std::puts("PROGRAM ERR unsuitable_loop");
+            } else if (result.storage != ESP_OK) {
                 std::printf("PROGRAM ERR storage %s\n", esp_err_to_name(result.storage));
             } else if (!result.validation) {
                 const auto error = result.validation;

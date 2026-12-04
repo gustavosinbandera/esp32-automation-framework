@@ -24,7 +24,9 @@ El editor exporta un documento JSON. El simulador y el firmware pueden validar e
 | `invert` | `source`, ID de origen |
 | `all`, `any` | `left` y `right`, IDs de origen |
 | `on_delay` | `source` y `ms`, de 0 a 4294967295 milisegundos |
-| `pulse_window` | `source` y `ms`, de 1 a 16000 milisegundos. Un flanco ascendente abre la ventana aunque se suelte la entrada. |
+| `pulse_window` | `source` y `ms`, de 1 a 16000 milisegundos. Un flanco ascendente abre la ventana aunque se suelte la entrada. `iterations` es opcional, de 1 a 1000 (por defecto 1). Cada vuelta emite una ventana y una muestra inactiva para reiniciar los retardos que reciben esa señal. |
+| `cycle_compare` | `source` debe referenciar un `pulse_window` o, para `elapsed_ms`, un `elapsed_timer`. `metric` es `iteration` (i desde 0) o `elapsed_ms` (t desde el inicio de la vuelta). `comparison` es `eq`, `gte` o `lt` y `target` es el valor entero. Devuelve falso fuera de una vuelta activa. Para disparar al alcanzar un tiempo, usa `gte` para que el muestreo pueda cruzar el umbral. |
+| `elapsed_timer` | `source` habilita el conteo y `ms` fija la meta (entero positivo). `reset` es una referencia booleana opcional. Cuando está activa mantiene el conteo en cero. `auto_reset` vale falso por defecto. Con verdadero, Cumplido se activa al alcanzar la meta y el conteo reinicia en la siguiente muestra con tiempo nuevo. Sin auto-reinicio, Cumplido se mantiene mientras siga habilitado y no se reinicie. Deshabilitar reinicia el temporizador. |
 
 Las asignaciones digitales tienen `channel`, `mode` y `source`. Las asignaciones PWM incluyen además `duty_pct` de 0 a 100. Cada canal puede asignarse una vez y su modo debe coincidir con el de la placa configurada. Las salidas sin asignación reciben duty cero.
 

@@ -6,13 +6,21 @@ namespace automation {
 
 inline constexpr std::size_t max_nodes = 128;
 inline constexpr std::uint32_t max_pulse_window_ms = 16000;
-enum class Op : std::uint8_t { literal, input, adc_at_least, invert, all, any, on_delay, pulse_window };
+inline constexpr std::uint16_t max_loop_iterations = 1000;
+enum class Op : std::uint8_t { literal, input, adc_at_least, invert, all, any, on_delay, pulse_window, cycle_compare, elapsed_timer };
+inline constexpr std::uint8_t no_reset_input = 255;
+enum class CycleMetric : std::uint8_t { iteration, elapsed_ms };
+enum class Compare : std::uint8_t { equal, at_least, less_than };
 
 struct Node {
     Op op = Op::literal;
     std::uint8_t first = 0;
     std::uint8_t second = 0;
     std::uint32_t parameter = 0;
+    std::uint16_t iterations = 1;
+    CycleMetric metric = CycleMetric::iteration;
+    Compare comparison = Compare::equal;
+    bool auto_reset = false;
 };
 
 struct OutputBinding {
@@ -50,7 +58,12 @@ EngineStatus validate(const Program& program, const Profile& profile, const Mode
 class Engine final {
 public:
     EngineStatus load(const Program& program, const Profile& profile, const Modes& modes);
-    EngineStatus step(const Sample& sample, Outputs& outputs);
+    EngineStatus step(const Sample& sample, Outputs& outputs,
+                      std::array<bool, max_nodes>* trace = nullptr);
+
+    std::uint32_t delay_remaining_ms(std::size_t index) const;
+
+    int loop_iteration(std::size_t index) const;
 
     // Clears timer state and requires an explicit load before any new steps.
     void reset();
@@ -60,6 +73,9 @@ private:
         bool running = false;
         bool previous = false;
         std::uint64_t since_ms = 0;
+        std::uint16_t iteration = 0;
+        bool repeat_pending = false;
+        std::uint64_t completed_ms = 0;
     };
 
     Program program_{};

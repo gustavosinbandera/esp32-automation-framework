@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "board": { "id": "gps_io_v1", "profile_version": 1 },
+  "nodes": [
+    { "id": "sensor", "op": "input", "channel": 1 },
+    { "id": "bucle_1", "op": "pulse_window", "source": "sensor", "ms": 16000 },
+    { "id": "confirmacion", "op": "on_delay", "source": "bucle_1", "ms": 500 },
+    { "id": "timer_1", "op": "on_delay", "source": "confirmacion", "ms": 1500 }
+  ],
+  "outputs": [
+    { "channel": 2, "mode": "digital", "source": "confirmacion" },
+    { "channel": 1, "mode": "digital", "source": "timer_1" }
+  ]
+}

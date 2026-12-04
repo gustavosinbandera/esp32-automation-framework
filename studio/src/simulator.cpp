@@ -8,6 +8,7 @@ using namespace automation;
 
 Engine engine;
 Outputs outputs;
+std::array<bool, max_nodes> signals;
 std::array<char, 128> diagnostic{};
 
 void describe(const JsonResult& result) {
@@ -44,6 +45,7 @@ int studio_load(const char* data, unsigned size, unsigned virtual_board, unsigne
     diagnostic[0] = '\0';
     if (!activate) return 1;
     outputs = {};
+    signals.fill(false);
     return engine.load(candidate, profile, modes) == automation::EngineStatus::ok;
 }
 
@@ -56,8 +58,18 @@ int studio_step(unsigned time_ms, unsigned input_mask, unsigned adc) {
     for (std::size_t i = 0; i < sample.inputs.size(); ++i) {
         sample.inputs[i] = (input_mask & (1U << i)) != 0;
     }
-    return engine.step(sample, outputs) == automation::EngineStatus::ok;
+    return engine.step(sample, outputs, &signals) == automation::EngineStatus::ok;
 }
+
+int studio_signal(unsigned index) {
+    return index < signals.size() && signals[index];
+}
+
+unsigned studio_delay_remaining(unsigned index) {
+    return engine.delay_remaining_ms(index);
+}
+
+int studio_loop_iteration(unsigned index) { return engine.loop_iteration(index); }
 
 unsigned studio_duty(unsigned index) {
     return index < outputs.duty.size() ? outputs.duty[index] : 0;

@@ -1,6 +1,6 @@
-import createSimulator from './simulator.mjs';
-import './board.mjs';
-import { createDiagram } from './diagram.mjs';
+import { action as boardAction, watchBoard } from './board.mjs?v=autonomo';
+import createSimulator from './simulator.mjs?v=tiempos';
+import { createDiagram } from './diagram.mjs?v=curvas';
 
 const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();
@@ -15,10 +15,13 @@ const types = {
   all: ['Todas activas', { left: '', right: '' }],
   any: ['Alguna activa', { left: '', right: '' }],
   on_delay: ['Retardo al activar', { source: '', ms: 500 }],
+  elapsed_timer: ['Tiempo transcurrido', { source: '', reset: '', ms: 1000, auto_reset: false }],
+  cycle_compare: ['Comparador de ciclo', { source: '', metric: 'elapsed_ms', comparison: 'gte', target: 500 }],
   pulse_window: ['Ciclo por pulso', { source: '', ms: 16000 }],
 };
 const labels = {
   value: 'Valor', channel: 'Canal', threshold_raw: 'Umbral ADC', source: 'Origen',
+  reset: 'Reinicio', auto_reset: 'Auto-reinicio', metric: 'Dato del ciclo', comparison: 'Comparación', target: 'Umbral',
   left: 'Primer origen', right: 'Segundo origen', ms: 'Retardo (ms)', duty_pct: 'Duty (%)',
 };
 const messages = [
@@ -50,24 +53,26 @@ let adc = 0;
 let frame;
 let previousFrame;
 let elapsed = 0;
-const outputCells = [];
-const inputButtons = [];
-const diagram = createDiagram({ getDraft: () => draft, change: () => { edited(); render(); }, tell });
+let visibleNodeIds = new Map();
+let simulationOnlyBias = false;
+let boardStatus;
+let deviceTraceLayout;
+const signalMode = $('signal-mode');
+const diagram = createDiagram({ getDraft: () => draft, change: () => { edited(); render(); }, tell, toggleInput });
 
 function tell(text, kind = 'ok') {
   $('feedback').textContent = text;
   $('feedback').dataset.kind = kind;
 }
 
-function loadedLabel() {
-  if (!loaded) $('loaded').textContent = 'Sin programa cargado';
-  else $('loaded').textContent = `${loaded.board.id}${dirty ? ' · hay cambios sin cargar' : ''}`;
-}
-
 function edited() {
+  pause();
   dirty = true;
-  loadedLabel();
-  tell('Cambios en el editor. Carga el programa para simularlos.', 'neutral');
+  deviceTraceLayout = undefined;
+  $('reset-clock').disabled = true;
+  if (signalMode.value === 'device') showDevice();
+  else diagram.showRun();
+  tell('Pulsa Simular para probar los cambios.', 'neutral');
 }
 
 function validate(json, program, activate = false) {
@@ -126,7 +131,7 @@ function integer(value, minimum, maximum, change) {
 }
 
 function reference(value, change) {
-  const options = [['', 'Seleccionar bloque'], ...draft.nodes.map(({ id }) => [id, id])];
+  const options = [['', 'Seleccionar bloque'], ...draft.nodes.map(({ id }) => [id, diagram.nodeName(id)])];
   if (value && !options.some(([id]) => id === value)) options.push([value, `${value} (ausente)`]);
   return select(options, value, change);
 }
@@ -163,7 +168,7 @@ function renderNodes() {
       }
       node.id = next;
       for (const item of [...draft.nodes, ...draft.outputs]) {
-        for (const key of ['source', 'left', 'right']) {
+        for (const key of ['source', 'left', 'right', 'reset']) {
           if (item[key] === old && old !== next) item[key] = next;
         }
       }
@@ -180,14 +185,22 @@ function renderNodes() {
     operation.className = 'operation';
     row.append(idField, operation);
     for (const key of Object.keys(types[node.op][1])) {
-      const update = (value) => { node[key] = value; edited(); };
+      const update = (value) => {
+        node[key] = value;
+        if (key === 'metric' && value === 'iteration') node.target = Math.min(node.target, 999);
+        edited();
+        if (node.op === 'cycle_compare') render();
+      };
       let control;
-      if (key === 'value') control = select([['false', 'Falso'], ['true', 'Verdadero']], node[key], (value) => update(value === 'true'));
-      else if (['source', 'left', 'right'].includes(key)) control = reference(node[key], update);
+      if (key === 'value' || key === 'auto_reset') control = select([['false', 'Falso'], ['true', 'Verdadero']], node[key] ?? false, (value) => update(value === 'true'));
+      else if (['source', 'left', 'right', 'reset'].includes(key)) control = reference(node[key], update);
+      else if (key === 'metric') control = select([['iteration', 'Índice i'], ['elapsed_ms', 'Tiempo t (ms)']], node[key], update);
+      else if (key === 'comparison') control = select([['eq', '='], ['gte', '≥'], ['lt', '<']], node[key], update);
+      else if (key === 'target') control = integer(node[key], 0, node.metric === 'iteration' ? 999 : 4294967295, update);
       else if (key === 'channel') control = integer(node[key], 1, 8, update);
       else {
         const window = key === 'ms' && node.op === 'pulse_window';
-        control = integer(node[key], window ? 1 : 0, window ? 16000 : key === 'ms' ? 4294967295 : 4095, update);
+        control = integer(node[key], window || node.op === 'elapsed_timer' ? 1 : 0, window ? 16000 : key === 'ms' ? 4294967295 : 4095, update);
       }
       row.append(field(key === 'ms' && node.op === 'pulse_window' ? 'Duración (ms)' : labels[key], control));
     }
@@ -223,16 +236,7 @@ function render() {
   renderNodes();
   renderOutputs();
   diagram.render();
-}
-
-function draw() {
-  $('clock').textContent = `${now} ms`;
-  outputCells.forEach((cell, index) => {
-    const duty = loaded ? wasm._studio_duty(index) : 0;
-    cell.parentElement.dataset.on = String(duty > 0);
-    cell.textContent = loaded?.outputs.some((row) => row.channel === index + 1 && row.mode === 'pwm')
-      ? `${duty} %` : duty ? 'ON' : 'OFF';
-  });
+  if (signalMode.value === 'device') showDevice();
 }
 
 function pause() {
@@ -240,24 +244,41 @@ function pause() {
   frame = undefined;
   previousFrame = undefined;
   elapsed = 0;
-  $('play').textContent = 'Ejecutar';
+  $('play').textContent = 'Simular';
+  $('diagram-stage').classList.remove('diagram-running');
+  diagram.stopMotion();
 }
 
 function simulate(delta = 0) {
-  if (!loaded) return;
+  if (!loaded || dirty || signalMode.value !== 'simulation') return;
   now += delta;
   const logical = (inputs & overridden) | (loadedBias & ~overridden);
-  for (const [index, control] of inputButtons.entries()) {
-    control.setAttribute('aria-pressed', String(Boolean(logical & (1 << index))));
-  }
   if (now > 0xffffffff || !wasm._studio_step(now, logical, adc)) {
     pause();
-    controls(false);
-    loaded = undefined;
-    loadedLabel();
-    tell('Simulación detenida. Vuelve a cargar el programa.', 'error');
+    diagram.showRun();
+    dirty = true;
+    $('reset-clock').disabled = true;
+    tell('Ejecución detenida. Vuelve a ejecutar el diagrama.', 'error');
+    return;
   }
-  draw();
+  $('clock').textContent = `${now} ms`;
+  const signals = new Map(Array.from(visibleNodeIds, ([id, index]) =>
+    [id, Boolean(wasm._studio_signal(index))]));
+  const duties = Array.from({ length: channelCount }, (_, index) => wasm._studio_duty(index));
+  const delays = new Map(draft.nodes.filter(({ op }) => op === 'on_delay' || op === 'elapsed_timer').map(({ id }) =>
+    [id, wasm._studio_delay_remaining(visibleNodeIds.get(id))]));
+  const iterations = new Map(draft.nodes.filter(({ op }) => op === 'pulse_window').map(({ id }) =>
+    [id, wasm._studio_loop_iteration(visibleNodeIds.get(id))]));
+  diagram.showRun(signals, duties, logical, false, delays, iterations);
+}
+
+function toggleInput(channel) {
+  if (!loaded || dirty || signalMode.value !== 'simulation') return;
+  const bit = 1 << (channel - 1);
+  const current = overridden & bit ? inputs & bit : loadedBias & bit;
+  inputs = current ? inputs & ~bit : inputs | bit;
+  overridden |= bit;
+  simulate();
 }
 
 function animate(timestamp) {
@@ -266,48 +287,81 @@ function animate(timestamp) {
   while (elapsed >= tick) {
     elapsed -= tick;
     simulate(tick);
-    if (!loaded) return;
+    if (dirty) return;
   }
   frame = requestAnimationFrame(animate);
 }
 
-function controls(enabled) {
-  for (const id of ['play', 'step', 'step-long', 'reset-clock']) $(id).disabled = !enabled;
+function orderProgram(program) {
+  validate(JSON.stringify(program), program);
+  // Supply dependencies first so the decoder preserves this order for trace indices.
+  const ordered = [];
+  const indices = new Map();
+  while (ordered.length < program.nodes.length) {
+    for (const node of program.nodes) {
+      if (indices.has(node.id)) continue;
+      if (['source', 'left', 'right', 'reset'].some((ref) => node[ref] !== undefined && !indices.has(node[ref]))) continue;
+      indices.set(node.id, ordered.length);
+      ordered.push(node);
+    }
+  }
+  return { snapshot: { ...program, nodes: ordered }, indices };
 }
 
-function activate(program, biases = new Map()) {
-  validate(JSON.stringify(program), program, true);
+function activate({ program, biases, remapped }) {
+  const { snapshot, indices } = orderProgram(program);
+  validate(JSON.stringify(snapshot), snapshot, true);
+  visibleNodeIds = new Map(draft.nodes.map(({ id }) => [id, indices.get(remapped.get(id) ?? id)]));
   loadedBias = 0;
+  simulationOnlyBias = biases.size > 0;
   for (const [channel, bias] of biases) {
     const isActiveLow = program.board.id === 'gps_io_v1' || channel === 1;
     if ((bias === 'down') === isActiveLow) loadedBias |= 1 << (channel - 1);
   }
-  pause();
-  loaded = structuredClone(program);
+  loaded = snapshot;
+  dirty = false;
+  inputs = 0;
+  overridden = 0;
   now = 0;
-  controls(true);
-  loadedLabel();
+  $('reset-clock').disabled = false;
   simulate();
 }
 
 $('board').addEventListener('change', (event) => { draft.board.id = event.target.value; edited(); });
 $('example').addEventListener('click', () => { draft = example(); edited(); render(); });
-$('cycle-example').addEventListener('click', async () => {
+const timingLayout = {
+  Inicio: { x: 28, y: 12 },
+  Reinicio: { x: 28, y: 304 },
+  Ciclo: { x: 225, y: 30, w: 702, h: 476, inlinePorts: true, internalNumericPorts: true },
+  Segunda_vuelta: { x: 511, y: 111 },
+  Retardo: { x: 280, y: 202, branchLane: 0.7 },
+  Transcurrido: { x: 280, y: 294, branchLane: 0.23 },
+  Umbral_700: { x: 511, y: 387 },
+  'OUT 3': { x: 730, y: 111 },
+  'OUT 4': { x: 730, y: 202 },
+  'OUT 1': { x: 730, y: 294 },
+  'OUT 2': { x: 730, y: 387 },
+};
+
+async function openExample(path, layout, message) {
   try {
-    const response = await fetch('./secuencia-ciclica-8-salidas.json');
-    if (!response.ok) throw new Error('No se pudo abrir el ejemplo cíclico.');
+    const response = await fetch(path);
+    if (!response.ok) throw new Error('No se pudo abrir el ejemplo.');
     const json = await response.text();
     const program = JSON.parse(json);
     validate(json, program);
     draft = program;
     edited();
+    if (layout) diagram.applyPositions(layout);
     render();
-    activate(draft);
-    dirty = false;
-    loadedLabel();
-    tell('Ciclo cargado. Pulsa y suelta IN 1 para dispararlo.');
+    tell(message);
   } catch (error) { tell(error.message, 'error'); }
-});
+}
+
+$('cycle-example').addEventListener('click', () =>
+  openExample('./secuencia-ciclica-8-salidas.json', null, 'Ejemplo abierto. Pulsa Simular.'));
+$('timing-example').addEventListener('click', () =>
+  openExample('./prueba-temporizadores.json', timingLayout, 'Pulsa Simular. IN 1 dispara el ciclo e IN 2 reinicia el tiempo transcurrido.'));
 $('add-node').addEventListener('click', () => {
   let next = draft.nodes.length + 1;
   while (draft.nodes.some(({ id }) => id === `bloque_${next}`)) ++next;
@@ -324,15 +378,15 @@ $('add-output').addEventListener('click', () => {
     render();
   }
 });
-$('load').addEventListener('click', () => {
+$('board-store').addEventListener('click', () => {
   try {
-    const { program, biases } = diagram.compile();
-    activate(program, biases);
-    dirty = false;
-    loadedLabel();
-    tell('Programa cargado.');
+    if (!loaded || dirty) throw new Error('Ejecuta el diagrama con los cambios actuales antes de grabarlo.');
+    if (loaded.board.id !== 'gps_io_v1') throw new Error('Selecciona el perfil GPS IO v1 para grabar.');
+    if (simulationOnlyBias) throw new Error('Usa la polarización del perfil GPS IO v1 para grabar esta versión.');
+    boardAction('store', { program: loaded, standalone: $('board-standalone').checked });
+  } catch (error) {
+    $('board-status').textContent = error.message;
   }
-  catch (error) { tell(error.message, 'error'); }
 });
 $('download').addEventListener('click', () => {
   try {
@@ -349,6 +403,7 @@ $('download').addEventListener('click', () => {
     tell(ignoredExportBias ? 'Programa exportado. Los ajustes de polarización son solo del simulador.' : 'Programa exportado.');
   } catch (error) { tell(error.message, 'error'); }
 });
+$('import-json').addEventListener('click', () => $('open-file').click());
 $('open-file').addEventListener('change', async (event) => {
   const [file] = event.target.files;
   if (!file) return;
@@ -361,7 +416,7 @@ $('open-file').addEventListener('change', async (event) => {
     draft = parsed;
     edited();
     render();
-    tell('Archivo importado. Cárgalo para simularlo.');
+    tell('Archivo importado. Pulsa Simular.');
   } catch (error) { tell(error.message, 'error'); }
   finally { event.target.value = ''; }
 });
@@ -370,64 +425,120 @@ $('adc').addEventListener('input', (event) => {
   $('adc-value').textContent = adc;
   simulate();
 });
-$('step').addEventListener('click', () => { pause(); simulate(tick); });
-$('step-long').addEventListener('click', () => {
-  pause();
-  for (let i = 0; i < 500 && loaded; i += tick) simulate(tick);
-});
-$('float-inputs').addEventListener('click', () => {
-  overridden = 0;
-  inputs = 0;
-  inputButtons.forEach((button) => button.setAttribute('aria-pressed', 'false'));
-  simulate();
-});
 $('reset-clock').addEventListener('click', () => {
+  selectSignals('simulation');
   try {
-    validate(JSON.stringify(loaded), loaded, true);
     pause();
-    now = 0;
-    simulate();
-  }
-  catch (error) { tell(error.message, 'error'); }
+    activate(diagram.compile());
+    tell('Diagrama reiniciado.');
+  } catch (error) { tell(error.message, 'error'); }
 });
 $('play').addEventListener('click', () => {
-  if (frame !== undefined) pause();
-  else { $('play').textContent = 'Pausar'; frame = requestAnimationFrame(animate); }
+  selectSignals('simulation');
+  if (frame !== undefined) {
+    pause();
+    return;
+  }
+  try {
+    if (!loaded || dirty) activate(diagram.compile());
+    $('play').textContent = 'Pausar';
+    $('diagram-stage').classList.add('diagram-running');
+    frame = requestAnimationFrame(animate);
+    tell('Ejecución de prueba en el lienzo.');
+  } catch (error) { tell(error.message, 'error'); }
 });
 
-for (let index = 0; index < channelCount; ++index) {
-  const input = document.createElement('button');
-  input.type = 'button';
-  input.className = 'channel';
-  input.textContent = `IN ${index + 1}`;
-  input.setAttribute('aria-pressed', 'false');
-  input.addEventListener('click', () => {
-    const bit = 1 << index;
-    const current = overridden & bit ? inputs & bit : loadedBias & bit;
-    inputs = current ? inputs & ~bit : inputs | bit;
-    overridden |= bit;
-    input.setAttribute('aria-pressed', String(!current));
-    simulate();
-  });
-  $('inputs').append(input);
-  inputButtons.push(input);
-  const pair = document.createElement('div');
-  pair.className = 'channel';
-  const label = document.createElement('span');
-  label.textContent = `OUT ${index + 1}`;
-  const duty = document.createElement('span');
-  duty.textContent = 'OFF';
-  pair.append(label, duty);
-  $('outputs').append(pair);
-  outputCells.push(duty);
+function traceLayout() {
+  if (deviceTraceLayout !== undefined) return deviceTraceLayout;
+  deviceTraceLayout = null;
+  try {
+    const { program, remapped } = diagram.compile();
+    const { snapshot, indices } = orderProgram(program);
+    let fingerprint = 2166136261;
+    for (const byte of encoder.encode(JSON.stringify(snapshot))) {
+      fingerprint = Math.imul(fingerprint ^ byte, 16777619) >>> 0;
+    }
+    deviceTraceLayout = {
+      fingerprint: fingerprint.toString(16).padStart(8, '0'),
+      count: snapshot.nodes.length,
+      indices: draft.nodes.map(({ id }) => [id, indices.get(remapped.get(id) ?? id)]),
+    };
+  } catch { /* An incomplete diagram can still display physical I/O. */ }
+  return deviceTraceLayout;
 }
+
+function showDevice() {
+  const sample = draft.board.id === 'gps_io_v1' ? boardStatus : undefined;
+  const trace = sample?.trace;
+  const layout = trace ? traceLayout() : null;
+  let signals;
+  let delays;
+  let iterations;
+  if (layout && layout.fingerprint === trace.fingerprint && layout.count === trace.signals.length) {
+    signals = new Map(layout.indices.map(([id, index]) => [id, trace.signals[index] === '1']));
+    delays = new Map(layout.indices.map(([id, index]) => [id, trace.delays[index] ?? 0]));
+    iterations = new Map(layout.indices.map(([id, index]) => [id, trace.iterations?.[index]]));
+  }
+  diagram.showDevice(sample, signals, delays, iterations);
+  $('diagram-stage').classList.add('diagram-running');
+  $('clock').textContent = signals ? 'ESP32 · traza del programa' : 'ESP32 · GPIO';
+}
+
+function selectSignals(mode) {
+  if (signalMode.dataset.current === mode) return;
+  pause();
+  diagram.showRun();
+  signalMode.value = mode;
+  signalMode.dataset.current = mode;
+  if (mode === 'device') {
+    showDevice();
+    tell('Señales reportadas por el ESP32. La cuenta regresiva aparece con firmware compatible y el mismo programa en el lienzo.');
+  } else {
+    $('clock').textContent = `${now} ms`;
+    simulate();
+    tell('Pulsa Simular para ejecutar el diagrama.');
+  }
+}
+
+signalMode.addEventListener('change', () => selectSignals(signalMode.value));
+signalMode.dataset.current = signalMode.value;
+watchBoard((status) => {
+  boardStatus = status;
+  if (signalMode.value === 'device') showDevice();
+});
+$('board-run').addEventListener('click', () => {
+  selectSignals('device');
+  boardAction('loop');
+});
+$('reorder').addEventListener('click', () => {
+  diagram.reorder();
+  if (signalMode.value === 'device') showDevice();
+  else simulate();
+});
+$('show-list').addEventListener('click', () => $('list-editor').showModal());
+$('show-console').addEventListener('click', () => $('console-dialog').showModal());
+const menus = Array.from(document.querySelectorAll('.app-menu'));
+for (const menu of menus) {
+  menu.querySelector('summary').addEventListener('click', () => {
+    for (const other of menus) if (other !== menu) other.open = false;
+  });
+  menu.addEventListener('click', (event) => {
+    if (event.target.closest('button')) menu.open = false;
+  });
+}
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.app-menu')) for (const menu of menus) menu.open = false;
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') for (const menu of menus) menu.open = false;
+});
 
 render();
 try {
-  wasm = await createSimulator();
-  $('load').disabled = false;
-  activate(draft);
-  tell('Ejemplo cargado. Activa IN 1 y avanza 500 ms.');
+  wasm = await createSimulator({ locateFile: (name) => new URL(`./${name}?v=tiempos`, import.meta.url).href });
+  $('play').disabled = false;
+  tell('Pulsa Simular para probarlo.');
+  if (new URLSearchParams(location.search).get('ejemplo') === 'temporizadores') $('timing-example').click();
 } catch (error) {
   tell(`No se pudo iniciar el motor WebAssembly. ${error.message}`, 'error');
 }
